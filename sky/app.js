@@ -5,6 +5,8 @@
   const STORE_LOC = "nightglass-loc";
   const STORE_CAL = "nightglass-cal";
   const STORE_LINES = "nightglass-lines";
+  const STORE_LABELS = "nightglass-labels";
+  const STAR_FONT = "500 12px Source Sans 3, sans-serif";
   const LINE_LABEL = { standard: "Standard", figure: "Figure", off: "Off" };
   const DEFAULT_LOC = { lat: 34.08, lon: -118.07 };
   const PLANETS = ["Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"];
@@ -44,6 +46,9 @@
   let constMeta = {};
   let cons = [];
   let names = {};
+  let desig = {};
+  let spect = {};
+  let starsByMag = [];
   let live = false;
   let night = false;
   let showLines = true;
@@ -90,6 +95,9 @@
       const savedLines = localStorage.getItem(STORE_LINES);
       if (savedLines === "standard" || savedLines === "figure" || savedLines === "off") lineMode = savedLines;
       showLines = lineMode !== "off";
+      const savedLabels = localStorage.getItem(STORE_LABELS);
+      if (savedLabels === "0") showLabels = false;
+      else if (savedLabels === "1") showLabels = true;
     } catch (err) { /* keep defaults */ }
     $("lat").value = lat.toFixed(2);
     $("lon").value = lon.toFixed(2);
@@ -408,17 +416,34 @@
     }
   }
 
-  const labelBoxes = [];
+  const LABEL_CAP = 80;
+  const labelSlot = [];
+  for (let i = 0; i < LABEL_CAP; i++) labelSlot.push({ x: 0, y: 0, w: 0, h: 0 });
+  let labelCount = 0;
+  function labelMagLimit(fovDeg) {
+    // fov 100 keeps the brightest names. fov 28 admits the whole catalog.
+    const t = clamp((100 - fovDeg) / 72, 0, 1);
+    return 1.4 + t * 3.8;
+  }
   function placeLabel(text, x, y, style) {
-    if (!showLabels) return;
+    if (!showLabels || labelCount >= LABEL_CAP) return false;
     ctx.font = style.font;
-    const tw = ctx.measureText(text).width;
-    const box = { x: x - tw / 2, y: y - 10, w: tw + 6, h: 14 };
-    if (labelBoxes.some((b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y)) return;
-    labelBoxes.push(box);
+    const width = style.width > 0 ? style.width : ctx.measureText(text).width;
+    const left = style.align === "left" ? x : x - width / 2;
+    const slot = labelSlot[labelCount];
+    slot.x = left - 3;
+    slot.y = y - 12;
+    slot.w = width + 8;
+    slot.h = 16;
+    for (let i = 0; i < labelCount; i++) {
+      const b = labelSlot[i];
+      if (slot.x < b.x + b.w && slot.x + slot.w > b.x && slot.y < b.y + b.h && slot.y + slot.h > b.y) return false;
+    }
+    labelCount++;
     ctx.fillStyle = style.color;
-    ctx.textAlign = "center";
+    ctx.textAlign = style.align === "left" ? "left" : "center";
     ctx.fillText(text, x, y);
+    return true;
   }
 
   function drawMoon(x, y, r, phase) {
@@ -460,8 +485,8 @@
     stepSlew();
     const pose = cameraPose();
     const when = nowDate();
-    picks = [];
-    labelBoxes.length = 0;
+    picks.length = 0;
+    labelCount = 0;
     ctx.fillStyle = night ? "#120000" : "#070b12";
     ctx.fillRect(0, 0, w, h);
     const sky = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.45, Math.max(w, h) * 0.7);
@@ -495,12 +520,13 @@
       ctx.globalAlpha = s.mag > 4.2 ? 0.75 : 1;
       ctx.fill();
       ctx.globalAlpha = 1;
-      if (s.mag <= 2.1) picks.push({ x: p.x, y: p.y, kind: "star", star: s, hor: hipHor.get(s.hip) });
+      if (p.x < -12 || p.y < -12 || p.x > w + 12 || p.y > h + 12) continue;
+      addPick(p.x, p.y, "star", s, null, null, hipHor.get(s.hip));
     }
 
     for (const fig of figures) {
       const spot = figureSpot(fig, hipPos);
-      if (spot) picks.push({ x: spot.x, y: spot.y, kind: "fig", fig, hor: spot.hor });
+      if (spot) addPick(spot.x, spot.y, "fig", null, null, fig, spot.hor);
     }
 
     if (showLines) {
@@ -544,12 +570,23 @@
         });
       }
       ctx.letterSpacing = "0px";
-      ctx.font = "500 13px Source Sans 3, sans-serif";
-      for (const s of stars) {
-        if (s.mag > 1.6 || !names[s.hip]) continue;
+      const starInk = night ? "rgba(255,59,59,0.92)" : "rgba(244,239,228,0.92)";
+      const limit = labelMagLimit(fov);
+      let placed = 0;
+      for (let i = 0; i < starsByMag.length && placed < 36; i++) {
+        const s = starsByMag[i];
+        if (s.mag > limit) break;
         const p = hipPos.get(s.hip);
-        if (!p) continue;
-        placeLabel(names[s.hip], p.x, p.y - 12, { font: "500 13px Source Sans 3, sans-serif", color: ink() });
+        if (!p || hipAlt.get(s.hip) < -2 * DEG) continue;
+        if (p.x < 4 || p.y < 16 || p.y > h - 8) continue;
+        if (!(s.labelW > 0)) {
+          ctx.font = STAR_FONT;
+          s.labelW = ctx.measureText(s.label).width;
+        }
+        if (p.x + 8 + s.labelW > w - 4) continue;
+        if (placeLabel(s.label, p.x + 8, p.y - 3, {
+          font: STAR_FONT, color: starInk, align: "left", width: s.labelW,
+        })) placed++;
       }
     }
 
@@ -573,7 +610,7 @@
         ctx.fillStyle = night ? "#ff4040" : (body.name === "Saturn" ? "#e6d2a2" : "#f7f1e6");
         ctx.fill();
       }
-      picks.push({ x: p.x, y: p.y, kind: "body", body, hor });
+      addPick(p.x, p.y, "body", null, body, null, hor);
       if (showLabels) {
         ctx.letterSpacing = "0px";
         placeLabel(body.name, p.x, p.y - 14, { font: "600 13px Source Sans 3, sans-serif", color: ink() });
@@ -633,7 +670,9 @@
       }])),
       picks: picks.filter((p) => p.kind === "body" || p.kind === "star" || p.kind === "fig").map((p) => ({
         kind: p.kind,
-        name: p.kind === "body" ? p.body.name : p.kind === "star" ? (names[p.star.hip] || `HIP ${p.star.hip}`) : p.fig.name,
+        name: p.kind === "body" ? p.body.name : p.kind === "star" ? (p.star.label || `HIP ${p.star.hip}`) : p.fig.name,
+        mag: p.kind === "star" ? p.star.mag : undefined,
+        hip: p.kind === "star" ? p.star.hip : undefined,
         x: p.x,
         y: p.y,
       })),
@@ -776,18 +815,57 @@
     };
   }
 
-  function nearestPick(x, y, limit) {
-    let best = null, bestD = limit;
-    for (const p of picks) {
+  const pickPool = [];
+  function addPick(x, y, kind, star, body, fig, hor) {
+    const i = picks.length;
+    let p = pickPool[i];
+    if (!p) pickPool[i] = p = {};
+    p.x = x;
+    p.y = y;
+    p.kind = kind;
+    p.star = star || null;
+    p.body = body || null;
+    p.fig = fig || null;
+    p.hor = hor || null;
+    picks[i] = p;
+  }
+  function nearestPick(x, y) {
+    // A planet under the finger wins. Otherwise the nearest drawn star,
+    // then a constellation. Faint stars used to be omitted from this list.
+    let body = null, bodyD = 26;
+    let star = null, starD = 34;
+    let fig = null, figD = 42;
+    for (let i = 0; i < picks.length; i++) {
+      const p = picks[i];
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d < bestD) { best = p; bestD = d; }
+      if (p.kind === "body" && d < bodyD) { body = p; bodyD = d; }
+      else if (p.kind === "star" && d < starD) { star = p; starD = d; }
+      else if (p.kind === "fig" && d < figD) { fig = p; figD = d; }
     }
-    return best;
+    return body || star || fig;
   }
 
   function fmtHours(date) {
     if (!date) return "—";
     return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  function fmtRa(hours) {
+    let total = ((hours % 24) + 24) % 24;
+    let h = Math.floor(total);
+    const mf = (total - h) * 60;
+    let m = Math.floor(mf);
+    let s = Math.round((mf - m) * 60);
+    if (s === 60) { s = 0; m += 1; }
+    if (m === 60) { m = 0; h = (h + 1) % 24; }
+    return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+  }
+  function fmtDec(deg) {
+    const sign = deg < 0 ? "−" : "+";
+    let a = Math.abs(deg);
+    let d = Math.floor(a);
+    let m = Math.round((a - d) * 60);
+    if (m === 60) { d += 1; m = 0; }
+    return `${sign}${d}° ${String(m).padStart(2, "0")}′`;
   }
   function auText(au) {
     if (au == null) return "—";
@@ -956,14 +1034,14 @@
     let name, type, con, mag, hor, dist, phase, ra, dec;
     if (item.kind === "star") {
       const s = item.star;
-      name = names[s.hip] || `HIP ${s.hip}`;
+      name = s.label || names[s.hip] || desig[s.hip] || `HIP ${s.hip}`;
       type = "Star";
       con = s.con >= 0 ? (CON_NAME[cons[s.con]] || cons[s.con]) : "—";
       mag = s.mag.toFixed(2);
       hor = item.hor;
       ra = s.ra;
       dec = s.dec;
-      dist = s.ly ? `${Math.round(s.ly).toLocaleString("en-US")} ly` : "—";
+      dist = s.ly ? `${Math.round(s.ly).toLocaleString("en-US")} ly` : "";
     } else {
       const b = item.body;
       name = b.name;
@@ -979,20 +1057,46 @@
     const events = dayEvents(ra, dec, when);
     $("sheet-type").textContent = type;
     $("sheet-name").textContent = name;
-    const rows = [
-      ["Type", type],
-      ["Constellation", con || "—"],
-      ["Magnitude", mag],
-      ["Altitude", `${(hor.alt * RAD).toFixed(0)}°`],
-      ["Azimuth", `${compassName(hor.az)} ${(hor.az * RAD).toFixed(0)}°`],
-      ["Rises", fmtHours(events.rise)],
-      ["Transits", fmtHours(events.transit)],
-      ["Sets", fmtHours(events.set)],
-      ["Distance", dist || "—"],
-    ];
-    if (phase) rows.push(["Phase", phase]);
+    const rows = [];
+    if (item.kind === "star") {
+      const s = item.star;
+      const proper = names[s.hip] || "";
+      const mark = desig[s.hip] || `HIP ${s.hip}`;
+      if (proper) rows.push(["Name", proper]);
+      rows.push(
+        ["Designation", mark],
+        ["Catalog", `HIP ${s.hip}`],
+        ["Constellation", con || "—"],
+        ["Magnitude", mag],
+        ["RA", fmtRa(ra)],
+        ["Dec", fmtDec(dec)],
+        ["Altitude", `${(hor.alt * RAD).toFixed(0)}°`],
+        ["Azimuth", `${compassName(hor.az)} ${(hor.az * RAD).toFixed(0)}°`],
+      );
+      if (dist) rows.push(["Distance", dist]);
+      const spectrum = spect[s.hip];
+      if (spectrum) rows.push(["Spectrum", spectrum]);
+      rows.push(
+        ["Rises", fmtHours(events.rise)],
+        ["Transits", fmtHours(events.transit)],
+        ["Sets", fmtHours(events.set)],
+      );
+    } else {
+      rows.push(
+        ["Type", type],
+        ["Constellation", con || "—"],
+        ["Magnitude", mag],
+        ["Altitude", `${(hor.alt * RAD).toFixed(0)}°`],
+        ["Azimuth", `${compassName(hor.az)} ${(hor.az * RAD).toFixed(0)}°`],
+        ["Rises", fmtHours(events.rise)],
+        ["Transits", fmtHours(events.transit)],
+        ["Sets", fmtHours(events.set)],
+        ["Distance", dist || "—"],
+      );
+      if (phase) rows.push(["Phase", phase]);
+    }
     setNote("");
-    if (item.kind === "star") setWiki(name);
+    if (item.kind === "star") setWiki(names[item.star.hip] || desig[item.star.hip] || name);
     else $("sheet-more").hidden = true;
     const dl = $("sheet-facts");
     dl.replaceChildren();
@@ -1040,7 +1144,7 @@
     pointers.delete(event.pointerId);
     if (pointers.size === 0 && drag && !drag.moved) {
       const pt = pointerXY(event);
-      const hit = nearestPick(pt.x, pt.y, 48);
+      const hit = nearestPick(pt.x, pt.y);
       if (hit && calibrating && hit.hor) {
         const pose = cameraPose();
         const sensorAz = live && sensor ? normAng(Math.atan2(sensor.forward[0], sensor.forward[1])) : pose.az - headingOffset;
@@ -1109,6 +1213,8 @@
     });
     $("guide-cancel").addEventListener("click", clearGuide);
     applyLineMode();
+    const labelsBtn = document.querySelector('[data-key="labels"]');
+    if (labelsBtn) labelsBtn.setAttribute("aria-pressed", showLabels ? "true" : "false");
     document.querySelectorAll(".toggles button").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.key;
@@ -1120,7 +1226,10 @@
         }
         const on = btn.getAttribute("aria-pressed") !== "true";
         btn.setAttribute("aria-pressed", on ? "true" : "false");
-        if (key === "labels") showLabels = on;
+        if (key === "labels") {
+          showLabels = on;
+          try { localStorage.setItem(STORE_LABELS, on ? "1" : "0"); } catch (err) { /* keep the choice for this visit */ }
+        }
         if (key === "grid") showGrid = on;
         if (key === "night") { night = on; document.body.classList.toggle("night", on); }
         if (key === "cal") {
@@ -1154,10 +1263,17 @@
     if (q.length >= 3 && ("pleiades".startsWith(q) || "seven sisters".includes(q))) {
       hits.push({ kind: "fig", id: "Ple", label: "Pleiades", note: "Cluster in Taurus" });
     }
-    for (const s of stars) {
+    const listStars = starsByMag.length ? starsByMag : stars;
+    for (let i = 0; i < listStars.length && hits.length < 8; i++) {
+      const s = listStars[i];
       const name = names[s.hip];
-      if (!name || s.mag > 3) continue;
-      if (name.toLowerCase().includes(q)) hits.push({ kind: "star", hip: s.hip, label: name, note: `Magnitude ${s.mag.toFixed(2)}` });
+      const mark = desig[s.hip];
+      const hipText = "hip " + s.hip;
+      const named = name && name.toLowerCase().includes(q);
+      const marked = mark && mark.toLowerCase().includes(q);
+      const catalog = q.length >= 3 && hipText.includes(q);
+      if (!named && !marked && !catalog) continue;
+      hits.push({ kind: "star", hip: s.hip, label: name || mark || `HIP ${s.hip}`, note: `Magnitude ${s.mag.toFixed(2)}` });
     }
     for (const hit of hits.slice(0, 8)) {
       const li = document.createElement("li");
@@ -1176,16 +1292,29 @@
     loadStore();
     resize();
     bind();
-    const [starFile, figFile, conFile, figureFile] = await Promise.all([
+    const [starFile, figFile, conFile, figureFile, extraFile] = await Promise.all([
       fetch(asset("data/stars.json")).then((r) => r.json()),
       fetch(asset("data/figures.json")).then((r) => r.json()),
       fetch(asset("data/constellations.json")).then((r) => r.json()),
       fetch(asset("data/figure-lines.json")).then((r) => r.json()),
+      fetch(asset("data/star-extra.json")).then((r) => r.json()),
     ]);
     constMeta = conFile;
     cons = starFile.con;
     names = starFile.names || {};
+    const moreNames = (extraFile && extraFile.name) || {};
+    for (const hip in moreNames) {
+      if (!names[hip]) names[hip] = moreNames[hip];
+    }
+    desig = (extraFile && extraFile.desig) || {};
+    spect = (extraFile && extraFile.spect) || {};
     stars = starFile.s.map((row) => ({ ra: row[0], dec: row[1], mag: row[2], bv: row[3], hip: row[4], con: row[5], ly: row[6] || 0 }));
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      s.label = names[s.hip] || desig[s.hip] || ("HIP " + s.hip);
+      s.labelW = 0;
+    }
+    starsByMag = stars.slice().sort((a, b) => a.mag - b.mag);
     starByHip = new Map(stars.map((s) => [s.hip, s]));
     figures = figFile;
     // Original stick figures joined from catalog stars. A constellation
