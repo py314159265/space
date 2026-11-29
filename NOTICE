@@ -13,6 +13,10 @@ patterns written as pairs of catalog stars. They are recorded as
 astronomical facts, not copied from a chart or a software transcription.
 The alternate Figure line set in sky/data/figure-lines.json is the same
 kind of record: original pairs of catalog stars for a few constellations.
+Bayer and Flamsteed designations and spectral types in
+sky/data/star-extra.json are the matching fields of that same HYG subset.
+Proper names already listed in the catalog are kept; names that subset
+carries and this app had not yet shown are added there too.
 
 Short notes in sky/data/constellations.json are original summaries of
 the 88 constellations: names, meanings, area order, and a sentence or
