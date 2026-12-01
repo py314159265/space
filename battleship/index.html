@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,650&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261201a">
-  <script>window.BS_VERSION = "20261201a";</script>
+  <link rel="stylesheet" href="styles.css?v=20261201b">
+  <script>window.BS_VERSION = "20261201b";</script>
 </head>
 <body>
   <div class="sky" aria-hidden="true"></div>
@@ -20,6 +20,13 @@
     <svg viewBox="0 0 24 24" aria-hidden="true" id="mute-icon"></svg>
   </button>
   <main>
+    <div id="away" class="away" hidden>
+      <p>Friend disconnected</p>
+      <div class="actions" id="away-actions" hidden>
+        <button type="button" class="gold" id="claim">Claim win</button>
+        <button type="button" class="ghost" id="end">End game</button>
+      </div>
+    </div>
     <section id="screen-lobby">
       <p class="kicker">A table for two</p>
       <h1>Battleship</h1>
@@ -36,6 +43,7 @@
         <button type="submit" class="ghost" id="create" form="join-form">Create a new table</button>
       </form>
       <p class="pill wait" id="wait" hidden>Waiting for your friend…</p>
+      <button type="button" class="ghost" id="leave-lobby" hidden>Leave table</button>
       <p class="toast" id="toast" hidden></p>
     </section>
 
@@ -52,6 +60,7 @@
         <button type="button" class="ghost" id="rotate">Rotate</button>
         <button type="button" class="ghost" id="random">Random</button>
         <button type="button" class="gold" id="ready" disabled>Ready</button>
+        <button type="button" class="ghost" id="surrender-place">Surrender</button>
       </div>
       <p class="toast" id="place-toast" hidden></p>
     </section>
@@ -67,17 +76,26 @@
       <h2>Enemy waters</h2>
       <div id="enemy-board"></div>
       <button type="button" class="gold fire" id="fire" disabled>Fire</button>
+      <button type="button" class="ghost surrender" id="surrender-play">Surrender</button>
       <h2 class="fleet-title">Your fleet</h2>
       <div id="own-board" class="own-wrap"></div>
       <div class="overlay" id="overlay" hidden>
         <h2 id="overlay-title">You win</h2>
         <p id="overlay-note"></p>
         <button type="button" class="gold" id="rematch">Rematch</button>
+        <button type="button" class="ghost" id="leave">Leave table</button>
       </div>
     </section>
+    <div id="confirm" class="overlay confirm" hidden>
+      <h2>Surrender?</h2>
+      <p>This ends the game for both of you.</p>
+      <button type="button" class="ghost" id="surrender-yes">Surrender</button>
+      <button type="button" class="gold" id="surrender-no">Keep playing</button>
+    </div>
   </main>
-  <script src="config.js?v=20261201a"></script>
-  <script src="sounds.js?v=20261201a"></script>
-  <script src="app.js?v=20261201a"></script>
+  <script src="config.js?v=20261201b"></script>
+  <script src="cues.js?v=20261201b"></script>
+  <script src="sounds.js?v=20261201b"></script>
+  <script src="app.js?v=20261201b"></script>
 </body>
 </html>

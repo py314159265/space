@@ -11,4 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node battleship/assetversion.test.mjs
+      - run: node battleship/sounds.test.mjs
       - run: node battleship/worker/rules.test.mjs

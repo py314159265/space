@@ -16,7 +16,9 @@
     passcode: "",
     token: "",
     view: null,
-    seenLog: -1,
+    cursor: { primed: false, seen: 0 },
+    left: false,
+    awayTimer: 0,
     phaseSeen: "",
     draft: [],
     active: "carrier",
@@ -228,7 +230,12 @@
     $("versus").textContent = `${you} vs ${friend}`;
     const pill = $("turn-pill");
     if (view.phase === "over") {
-      pill.textContent = view.winner === view.seat ? "You win" : "You lose";
+      if (view.reason === "surrender" && view.winner !== view.seat) pill.textContent = "You surrendered";
+      else if (view.winner == null) pill.textContent = "Game ended";
+      else pill.textContent = view.winner === view.seat ? "You win" : "You lose";
+      pill.className = "pill";
+    } else if (view.opponent && view.opponent.online === false) {
+      pill.textContent = "Friend disconnected";
       pill.className = "pill";
     } else if (view.yourTurn) {
       pill.textContent = "Your turn";
@@ -237,6 +244,7 @@
       pill.textContent = "Friend's turn";
       pill.className = "pill quiet";
     }
+    $("surrender-play").hidden = view.phase === "over";
     const fire = $("fire");
     fire.disabled = !view.yourTurn || !state.aim || !!(view.enemy || {})[state.aim];
     fire.textContent = state.aim ? `Fire at ${state.aim}` : "Fire";
@@ -254,10 +262,26 @@
     const over = $("overlay");
     over.hidden = view.phase !== "over";
     if (view.phase === "over") {
-      const won = view.winner === view.seat;
-      $("overlay-title").textContent = won ? "You win" : "You lose";
-      $("overlay-note").textContent = won ? "Their harbor is quiet." : "Your fleet is at rest.";
+      const [title, note] = resultCopy(view);
+      $("overlay-title").textContent = title;
+      $("overlay-note").textContent = note;
     }
+  }
+
+  function resultCopy(view) {
+    const won = view.winner === view.seat;
+    if (view.reason === "surrender") {
+      return won
+        ? ["You win — they surrendered", "The table is yours."]
+        : ["You surrendered", "Your friend takes this one."];
+    }
+    if (view.reason === "claim") {
+      return won
+        ? ["You win", "They were away."]
+        : ["You lose", "You were away, and your friend claimed the win."];
+    }
+    if (view.reason === "ended" || view.winner == null) return ["Game ended", "The table is clear."];
+    return won ? ["You win", "Their harbor is quiet."] : ["You lose", "Your fleet is at rest."];
   }
 
   function lineText(entry, seat) {
@@ -279,32 +303,63 @@
     }
   }
 
-  function applyView(view) {
-    state.view = view;
-    if (view.log.length < state.seenLog) state.seenLog = 0;
-    if (state.seenLog >= 0) {
-      for (let i = state.seenLog; i < view.log.length; i++) cue(view.log[i]);
+  function playNewSounds(view) {
+    const cues = window.BattleCues;
+    if (!cues) return;
+    const fresh = cues.pending(state.cursor, view.log || []);
+    for (const entry of fresh) {
+      try { cue(entry); } catch (err) { /* one shot cannot silence the next */ }
+      cues.markPlayed(state.cursor, entry);
     }
-    state.seenLog = view.log.length;
+  }
+
+  function paintAway(view) {
+    if (state.awayTimer) {
+      clearTimeout(state.awayTimer);
+      state.awayTimer = 0;
+    }
+    const away = $("away");
+    const show = view && view.opponent && view.opponent.online === false
+      && (view.phase === "place" || view.phase === "play");
+    away.hidden = !show;
+    if (!show) return;
+    const skew = (view.serverNow || Date.now()) - Date.now();
+    const waited = view.opponent.offlineSince ? Date.now() + skew - view.opponent.offlineSince : 0;
+    const ready = waited >= 120000;
+    $("away-actions").hidden = !ready;
+    if (!ready && view.opponent.offlineSince) {
+      state.awayTimer = setTimeout(() => { if (state.view) paintAway(state.view); }, Math.max(250, 120000 - waited + 40));
+    }
+  }
+
+  function applyView(view) {
+    if (state.left) return;
+    state.view = view;
+    playNewSounds(view);
+    paintAway(view);
     if (state.phaseSeen !== "over" && view.phase === "over" && window.BattleSound) {
       if (view.winner === view.seat) window.BattleSound.playWin();
-      else window.BattleSound.playLose();
+      else if (view.winner != null) window.BattleSound.playLose();
     }
     state.phaseSeen = view.phase;
     paintSeats(view);
     if (view.phase === "lobby") {
       show("screen-lobby");
       $("wait").hidden = false;
+      $("leave-lobby").hidden = false;
       for (const id of ["name", "table", "pass", "sit", "create"]) $(id).disabled = true;
+      if (view.notice === "left") toast("Your friend left the table.");
       return;
     }
+    $("leave-lobby").hidden = true;
     for (const id of ["name", "table", "pass", "sit", "create"]) $(id).disabled = false;
     if (view.phase === "place") {
       show("screen-place");
       $("place-table").textContent = view.table;
       const friend = view.opponent ? view.opponent.name : "your friend";
       $("place-versus").textContent = `${view.you.name} vs ${friend}`;
-      $("place-pill").textContent = view.you.ready ? "Waiting for your friend…" : "Place your fleet";
+      if (view.opponent && view.opponent.online === false) $("place-pill").textContent = "Friend disconnected";
+      else $("place-pill").textContent = view.you.ready ? "Waiting for your friend…" : "Place your fleet";
       if (view.you.ready) $("ready").disabled = true;
       paintPlace();
       return;
@@ -345,6 +400,7 @@
           state.token = msg.token;
           saveSeat();
         }
+        if (state.left) return;
         if (msg.phase) applyView(msg);
       });
       socket.addEventListener("close", () => {
@@ -362,7 +418,8 @@
     state.passcode = $("pass").value.trim();
     state.token = "";
     state.view = null;
-    state.seenLog = -1;
+    state.cursor = { primed: false, seen: 0 };
+    state.left = false;
     state.phaseSeen = "";
     state.draft = [];
     if (!state.table || !state.passcode) {
@@ -494,8 +551,44 @@
     state.draft = [];
     state.active = "carrier";
     state.aim = "";
+    $("confirm").hidden = true;
     send({ type: "rematch" });
   });
+  function askSurrender() {
+    if (window.BattleSound) window.BattleSound.unlock();
+    $("confirm").hidden = false;
+  }
+  $("surrender-place").addEventListener("click", askSurrender);
+  $("surrender-play").addEventListener("click", askSurrender);
+  $("surrender-no").addEventListener("click", () => { $("confirm").hidden = true; });
+  $("surrender-yes").addEventListener("click", () => {
+    $("confirm").hidden = true;
+    send({ type: "surrender" });
+  });
+  $("claim").addEventListener("click", () => send({ type: "claim" }));
+  $("end").addEventListener("click", () => send({ type: "end" }));
+  function leaveTable() {
+    state.left = true;
+    send({ type: "leave" });
+    clearSeat();
+    if (state.socket) {
+      state.socket.onclose = null;
+      state.socket.close();
+      state.socket = null;
+    }
+    state.view = null;
+    state.cursor = { primed: false, seen: 0 };
+    state.phaseSeen = "";
+    $("confirm").hidden = true;
+    $("away").hidden = true;
+    $("wait").hidden = true;
+    $("leave-lobby").hidden = true;
+    show("screen-lobby");
+    for (const id of ["name", "table", "pass", "sit", "create"]) $(id).disabled = false;
+    paintSeats(null);
+  }
+  $("leave").addEventListener("click", leaveTable);
+  $("leave-lobby").addEventListener("click", leaveTable);
 
   bootMute();
   bootBoards();

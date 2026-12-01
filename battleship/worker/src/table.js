@@ -1,12 +1,17 @@
 import {
+  CLAIM_WAIT,
+  claimWin,
   cleanName,
   cleanTable,
+  endQuiet,
   fireAt,
   freshGame,
+  leaveSeat,
   markReady,
   publicView,
   requestRematch,
   seatPlayer,
+  surrender,
 } from "./rules.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,8 +57,47 @@ export class GameTable {
     }
   }
 
-  async touch() {
-    await this.ctx.storage.setAlarm(Date.now() + DAY);
+  syncPresence(game) {
+    if (!game) return;
+    const live = new Set();
+    for (const sock of this.ctx.getWebSockets()) {
+      const att = sock.deserializeAttachment();
+      if (att && att.seat != null) live.add(att.seat);
+    }
+    const now = Date.now();
+    game.seats.forEach((seat, index) => {
+      if (!seat) return;
+      if (live.has(index)) {
+        seat.connected = true;
+        seat.offlineSince = null;
+      } else {
+        if (!seat.offlineSince) seat.offlineSince = now;
+        seat.connected = false;
+      }
+    });
+  }
+
+  async arm(game, now = Date.now()) {
+    let when = now + DAY;
+    if (game && game.touched) when = Math.min(when, game.touched + DAY);
+    if (game) {
+      for (const seat of game.seats) {
+        if (seat && seat.connected === false && seat.offlineSince) {
+          const at = seat.offlineSince + CLAIM_WAIT;
+          if (at > now) when = Math.min(when, at);
+        }
+      }
+    }
+    if (when <= now + 50) when = now + 1000;
+    await this.ctx.storage.setAlarm(when);
+  }
+
+  async persist(game) {
+    this.syncPresence(game);
+    game.touched = Date.now();
+    this.write(game);
+    await this.arm(game);
+    this.broadcast(game);
   }
 
   send(ws, obj) {
@@ -91,6 +135,10 @@ export class GameTable {
       else if (msg.type === "ready") await this.ready(ws, game, msg);
       else if (msg.type === "fire") await this.fire(ws, game, msg);
       else if (msg.type === "rematch") await this.rematch(ws, game);
+      else if (msg.type === "surrender") await this.surrender(ws, game);
+      else if (msg.type === "claim") await this.claim(ws, game);
+      else if (msg.type === "end") await this.end(ws, game);
+      else if (msg.type === "leave") await this.leave(ws, game);
       else this.send(ws, { type: "error", message: "Unknown request." });
     } catch (err) {
       this.send(ws, { type: "error", message: "The table hit a snag. Try again." });
@@ -138,12 +186,13 @@ export class GameTable {
       }
     }
     ws.serializeAttachment({ seat, tokenHash: current.seats[seat].tokenHash });
-    this.write(current);
-    await this.touch();
     if (issued) {
-      this.send(ws, Object.assign({}, publicView(current, seat), { type: "welcome", token: issued }));
+      const view = publicView(current, seat);
+      await this.persist(current);
+      this.send(ws, Object.assign({}, view, publicView(current, seat), { type: "welcome", token: issued }));
+    } else {
+      await this.persist(current);
     }
-    this.broadcast(current);
   }
 
   async ready(ws, game, msg) {
@@ -158,9 +207,7 @@ export class GameTable {
       this.send(ws, { type: "error", message: problem });
       return;
     }
-    this.write(game);
-    await this.touch();
-    this.broadcast(game);
+    await this.persist(game);
   }
 
   async fire(ws, game, msg) {
@@ -172,9 +219,7 @@ export class GameTable {
       this.send(ws, { type: "error", message: result.error });
       return;
     }
-    this.write(game);
-    await this.touch();
-    this.broadcast(game);
+    await this.persist(game);
   }
 
   async rematch(ws, game) {
@@ -186,18 +231,83 @@ export class GameTable {
       this.send(ws, { type: "error", message: problem });
       return;
     }
-    this.write(game);
-    await this.touch();
-    this.broadcast(game);
+    await this.persist(game);
+  }
+
+  async act(ws, game, run) {
+    if (!game) return;
+    const seat = this.seatOf(ws, game);
+    if (seat == null) {
+      this.send(ws, { type: "error", message: "You are not seated." });
+      return;
+    }
+    this.syncPresence(game);
+    const problem = run(seat);
+    if (problem) {
+      this.send(ws, { type: "error", message: problem });
+      return;
+    }
+    await this.persist(game);
+  }
+
+  async surrender(ws, game) {
+    await this.act(ws, game, (seat) => surrender(game, seat));
+  }
+
+  async claim(ws, game) {
+    await this.act(ws, game, (seat) => claimWin(game, seat, Date.now()));
+  }
+
+  async end(ws, game) {
+    await this.act(ws, game, (seat) => endQuiet(game, seat, Date.now()));
+  }
+
+  async leave(ws, game) {
+    if (!game) return;
+    const seat = this.seatOf(ws, game);
+    if (seat == null) {
+      this.send(ws, { type: "error", message: "You are not seated." });
+      return;
+    }
+    const result = leaveSeat(game, seat);
+    ws.serializeAttachment({ seat: null });
+    if (result === "empty") {
+      this.ctx.storage.sql.exec("DELETE FROM game");
+    } else {
+      await this.persist(game);
+    }
+    try { ws.close(4003, "left"); } catch (err) { /* already gone */ }
   }
 
   async alarm() {
-    for (const sock of this.ctx.getWebSockets()) {
-      try { sock.close(4002, "expired"); } catch (err) { /* already gone */ }
+    const game = this.read();
+    if (!game) return;
+    const now = Date.now();
+    if (now - (game.touched || 0) >= DAY) {
+      for (const sock of this.ctx.getWebSockets()) {
+        try { sock.close(4002, "expired"); } catch (err) { /* already gone */ }
+      }
+      this.ctx.storage.sql.exec("DELETE FROM game");
+      return;
     }
-    this.ctx.storage.sql.exec("DELETE FROM game");
+    this.syncPresence(game);
+    this.write(game);
+    this.broadcast(game);
+    await this.arm(game, now);
   }
 
-  async webSocketClose() { /* the seat is kept so a refresh can sit back down */ }
+  async webSocketClose(ws, code) {
+    if (code === 4001 || code === 4003) return;
+    const game = this.read();
+    if (!game) return;
+    const before = JSON.stringify(game.seats.map((seat) => seat && [seat.connected, seat.offlineSince]));
+    this.syncPresence(game);
+    const after = JSON.stringify(game.seats.map((seat) => seat && [seat.connected, seat.offlineSince]));
+    if (before === after) return;
+    this.write(game);
+    this.broadcast(game);
+    await this.arm(game);
+  }
+
   async webSocketError() { /* the close handler follows */ }
 }

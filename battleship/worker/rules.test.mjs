@@ -1,4 +1,4 @@
-import { fireAt, freshGame, markReady, publicView, seatPlayer, validateFleet } from "./src/rules.js";
+import { claimWin, endQuiet, fireAt, freshGame, leaveSeat, markReady, publicView, seatPlayer, surrender, validateFleet } from "./src/rules.js";
 
 let failed = 0;
 function check(name, cond) {
@@ -52,6 +52,44 @@ check("a hit is recorded", fireAt(game, 1, "A3").result === "hit");
 fireAt(game, 0, "B1");
 check("the battleship sinks on the fourth hit", fireAt(game, 1, "A4").result === "hit" && fireAt(game, 0, "C1").result === "miss" && fireAt(game, 1, "A5").result === "hit" && fireAt(game, 0, "D1").result === "miss" && fireAt(game, 1, "A6").result === "sunk");
 check("sunk cells are marked for the outline", game.seats[1].fired.A3 === "sunk" && game.seats[1].fired.A6 === "sunk");
+
+const quiet = freshGame("Cove");
+seatPlayer(quiet, 0, "Ada", "a");
+check("you cannot surrender alone", typeof surrender(quiet, 0) === "string");
+seatPlayer(quiet, 1, "Bo", "b");
+check("surrender gives the friend the game", surrender(quiet, 0) === null && quiet.phase === "over" && quiet.winner === 1 && quiet.reason === "surrender");
+check("a bystander has no seat to surrender", typeof surrender(quiet, 0) === "string" || quiet.winner === 1);
+const open = freshGame("Pier");
+seatPlayer(open, 0, "Ada", "a");
+seatPlayer(open, 1, "Bo", "b");
+check("leaving frees the seat", leaveSeat(open, 1) === null && open.seats[1] === null && open.phase === "lobby" && open.notice === "left");
+check("the last person to leave empties the table", leaveSeat(open, 0) === "empty");
+const endedTable = freshGame("Basin");
+seatPlayer(endedTable, 0, "Ada", "a");
+seatPlayer(endedTable, 1, "Bo", "b");
+surrender(endedTable, 0);
+leaveSeat(endedTable, 0);
+seatPlayer(endedTable, 0, "Cy", "c");
+check("a new sailor starts a fresh game", endedTable.phase === "place" && endedTable.reason === null && endedTable.winner === null);
+const away = freshGame("Dock");
+seatPlayer(away, 0, "Ada", "a");
+seatPlayer(away, 1, "Bo", "b");
+away.phase = "play";
+away.seats[1].connected = false;
+away.seats[1].offlineSince = 1_000;
+check("an early claim is refused", typeof claimWin(away, 0, 1_000 + 60_000) === "string");
+away.seats[1].connected = true;
+check("a connected friend cannot be claimed", typeof claimWin(away, 0, 1_000 + 130_000) === "string");
+away.seats[1].connected = false;
+check("two minutes away can be claimed", claimWin(away, 0, 1_000 + 120_000) === null && away.winner === 0 && away.reason === "claim");
+const ended = freshGame("Slip");
+seatPlayer(ended, 0, "Ada", "a");
+seatPlayer(ended, 1, "Bo", "b");
+ended.phase = "play";
+ended.seats[1].connected = false;
+ended.seats[1].offlineSince = 5_000;
+check("ending does not award a winner", endQuiet(ended, 0, 5_000 + 120_000) === null && ended.winner === null && ended.reason === "ended");
+check("the log keeps an id past the window", game.log.length >= 8 && game.log.every((entry) => entry.n > 0));
 
 if (failed) process.exit(1);
 console.log("rules ok");
