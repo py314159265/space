@@ -1,0 +1,14 @@
+name: Battleship asset version
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node battleship/assetversion.test.mjs
+      - run: node battleship/worker/rules.test.mjs
