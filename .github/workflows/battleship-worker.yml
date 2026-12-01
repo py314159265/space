@@ -1,0 +1,25 @@
+name: Deploy Battleship worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "battleship/worker/**"
+      - ".github/workflows/battleship-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: battleship/worker
+          wranglerVersion: "4.54.0"
+          command: deploy

@@ -1,0 +1,5 @@
+{
+  "name": "battleship-worker",
+  "private": true,
+  "type": "module"
+}

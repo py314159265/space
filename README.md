@@ -6,7 +6,7 @@ Static site for [space.example.com](https://space.example.com), published with G
 
 The 3D atlas is at [`/probes/`](probes/). Planets are drawn from orbital elements. Spacecraft tracks come from JPL Horizons and are stored in `data/probes.json`. three.js r170 is vendored in `probes/vendor/`.
 
-The phone planetarium is at [`/sky/`](sky/). The coffee game is at [`/coffee/`](coffee/).
+The phone planetarium is at [`/sky/`](sky/). The coffee game is at [`/coffee/`](coffee/). Two friends can play at [`/battleship/`](battleship/).
 
 | Path | Purpose |
 | --- | --- |
@@ -14,6 +14,7 @@ The phone planetarium is at [`/sky/`](sky/). The coffee game is at [`/coffee/`](
 | `probes/` | Atlas |
 | `sky/` | Phone planetarium |
 | `coffee/` | Phone coffee game |
+| `battleship/` | Two-player game. The page is static. Each table lives in the worker under `battleship/worker/`, addressed from `battleship/config.js`. |
 | `data/probes.json` | Bundled Horizons tracks |
 | `scripts/fetch_probes.py` | Refresh those tracks |
 | `.github/workflows/update-probes.yml` | Daily update, committed back to this repo |
@@ -37,3 +38,16 @@ python3 -m http.server 8000
 ```
 
 Open <http://localhost:8000/> and <http://localhost:8000/probes/>. The atlas requests `data/probes.json` over HTTP, so use a static server rather than a `file://` URL.
+
+## Battleship
+
+The game is a static page at `/battleship/`. Friends share a table name and a passcode. The server keeps both fleets and only reports hits, misses, and ships that have sunk. A refresh uses a seat token stored in the browser so the same person sits back down.
+
+While the page is opened on localhost it talks to a worker on port 8787. Otherwise it uses the address in `battleship/config.js`.
+
+```sh
+npx wrangler@4.54.0 dev --cwd battleship/worker
+python3 -m http.server 8000
+```
+
+Open <http://localhost:8000/battleship/> in two windows. Pushing `battleship/worker/` to `main` runs `.github/workflows/battleship-worker.yml`, which needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The same workflow can be started by hand from the Actions tab. It does not attach a custom domain.
