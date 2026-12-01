@@ -169,6 +169,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ship-list button.down { color: var(--paper); }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.8rem; }
 .actions .gold { grid-column: 1 / -1; }
+.actions .ghost#surrender-place { grid-column: 1 / -1; }
+button.surrender { width: 100%; margin-top: 0.45rem; }
+.away { margin-top: 0.45rem; text-align: center; color: var(--gold); }
+.away p { margin-bottom: 0.35rem; }
+.away .actions { grid-template-columns: 1fr; }
+#leave-lobby { width: 100%; margin-top: 0.7rem; }
 .board { width: 100%; margin-top: 0.15rem; }
 #enemy-board .board { width: 92%; margin-inline: auto; }
 .own-wrap { width: min(62%, 14.5rem); margin-inline: auto; }
@@ -275,4 +281,6 @@ button.fire { margin-top: 0.75rem; width: 100%; }
 }
 .overlay h2 { font-size: 2rem; margin-bottom: 0.35rem; }
 .overlay p { color: var(--dim); margin-bottom: 0.8rem; }
-.overlay .gold { width: 100%; }
+.overlay .gold, .overlay .ghost { width: 100%; }
+.overlay .ghost { margin-top: 0.45rem; }
+.confirm { z-index: 6; }
