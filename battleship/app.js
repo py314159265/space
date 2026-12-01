@@ -32,8 +32,8 @@
     return window.BATTLESHIP_WORKER;
   }
 
-  async function tableKey(name, passcode) {
-    const text = name.trim().toLowerCase().replace(/\s+/g, " ") + "\n" + passcode.trim();
+  async function tableKey(name) {
+    const text = name.trim().replace(/\s+/g, " ").slice(0, 24).toLowerCase();
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
     return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   }
@@ -347,12 +347,12 @@
       show("screen-lobby");
       $("wait").hidden = false;
       $("leave-lobby").hidden = false;
-      for (const id of ["name", "table", "pass", "sit", "create"]) $(id).disabled = true;
+      for (const id of ["name", "table", "pass", "sit"]) $(id).disabled = true;
       if (view.notice === "left") toast("Your friend left the table.");
       return;
     }
     $("leave-lobby").hidden = true;
-    for (const id of ["name", "table", "pass", "sit", "create"]) $(id).disabled = false;
+    for (const id of ["name", "table", "pass", "sit"]) $(id).disabled = false;
     if (view.phase === "place") {
       show("screen-place");
       $("place-table").textContent = view.table;
@@ -375,7 +375,7 @@
       state.socket.onclose = null;
       state.socket.close();
     }
-    return tableKey(state.table, state.passcode).then((key) => {
+    return tableKey(state.table).then((key) => {
       const base = workerBase().replace(/^http/, "ws");
       const socket = new WebSocket(`${base}/connect?key=${key}`);
       state.socket = socket;
@@ -584,7 +584,7 @@
     $("wait").hidden = true;
     $("leave-lobby").hidden = true;
     show("screen-lobby");
-    for (const id of ["name", "table", "pass", "sit", "create"]) $(id).disabled = false;
+    for (const id of ["name", "table", "pass", "sit"]) $(id).disabled = false;
     paintSeats(null);
   }
   $("leave").addEventListener("click", leaveTable);
@@ -595,7 +595,14 @@
   renderShipList();
   paintPlace();
 
+  function suggestTable() {
+    const words = ["Harbor", "Quay", "Cove", "Pier", "Basin", "Slip", "Mooring", "Lantern"];
+    const word = words[Math.floor(Math.random() * words.length)];
+    return word + " " + String(1000 + Math.floor(Math.random() * 9000));
+  }
+
   const saved = loadSeat();
+  if (!$("table").value.trim()) $("table").value = suggestTable();
   if (saved && saved.table && saved.passcode && saved.token) {
     $("name").value = saved.name || "";
     $("table").value = saved.table;

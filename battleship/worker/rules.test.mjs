@@ -1,4 +1,4 @@
-import { claimWin, endQuiet, fireAt, freshGame, leaveSeat, markReady, publicView, seatPlayer, surrender, validateFleet } from "./src/rules.js";
+import { claimWin, endQuiet, fireAt, freshGame, leaveSeat, markReady, publicView, seatPlayer, sitDown, surrender, validateFleet } from "./src/rules.js";
 
 let failed = 0;
 function check(name, cond) {
@@ -90,6 +90,23 @@ ended.seats[1].connected = false;
 ended.seats[1].offlineSince = 5_000;
 check("ending does not award a winner", endQuiet(ended, 0, 5_000 + 120_000) === null && ended.winner === null && ended.reason === "ended");
 check("the log keeps an id past the window", game.log.length >= 8 && game.log.every((entry) => entry.n > 0));
+
+const opened = sitDown(null, { table: "Lamp", passHash: "north", tokenHash: "" });
+check("an empty name opens seat 1", opened.seat === 0 && opened.reclaim === false && opened.game.passHash === "north");
+seatPlayer(opened.game, opened.seat, "Ada", "token-a");
+const wrong = sitDown(opened.game, { table: "Lamp", passHash: "south", tokenHash: "" });
+check("the wrong passcode is refused", wrong.error === "Wrong passcode" && opened.game.seats[1] === null);
+const joined = sitDown(opened.game, { table: "Lamp", passHash: "north", tokenHash: "" });
+check("the matching passcode takes seat 2", joined.seat === 1 && joined.reclaim === false);
+seatPlayer(joined.game, joined.seat, "Bo", "token-b");
+const full = sitDown(opened.game, { table: "Lamp", passHash: "north", tokenHash: "" });
+check("a third sailor finds a full table", full.error === "Table is full");
+const back = sitDown(opened.game, { table: "Lamp", passHash: "north", tokenHash: "token-a" });
+check("a seat token sits back down", back.reclaim === true && back.seat === 0);
+leaveSeat(opened.game, 0);
+leaveSeat(opened.game, 1);
+const again = sitDown(null, { table: "Lamp", passHash: "east", tokenHash: "" });
+check("a freed table can be opened again", again.seat === 0 && again.game.passHash === "east");
 
 if (failed) process.exit(1);
 console.log("rules ok");

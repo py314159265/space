@@ -137,7 +137,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 0.28rem 0.75rem;
   font-size: 0.86rem;
 }
-.pill.wait { margin-top: 1rem; }
+.pill.wait {
+  margin-top: 1rem;
+  max-width: 100%;
+  text-align: center;
+  line-height: 1.35;
+  white-space: normal;
+}
 .pill.quiet { border-color: var(--muted); color: var(--dim); }
 .toast { margin-top: 0.7rem; color: #f0a090; min-height: 1.2rem; text-align: center; }
 .top {

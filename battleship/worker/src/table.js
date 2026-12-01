@@ -11,6 +11,7 @@ import {
   publicView,
   requestRematch,
   seatPlayer,
+  sitDown,
   surrender,
 } from "./rules.js";
 
@@ -159,22 +160,21 @@ export class GameTable {
       this.send(ws, { type: "error", message: "Choose a table name and a passcode." });
       return;
     }
-    let current = game;
-    if (!current) current = freshGame(table);
     const claimed = msg.token ? await sha256(String(msg.token)) : "";
-    let seat = claimed ? current.seats.findIndex((player) => player && player.tokenHash === claimed) : -1;
+    const decision = sitDown(game, {
+      table,
+      passHash: await sha256(passcode.trim()),
+      tokenHash: claimed,
+    });
+    if (decision.error) {
+      this.send(ws, { type: "error", message: decision.error });
+      try { ws.close(4000, "refused"); } catch (err) { /* already gone */ }
+      return;
+    }
+    const current = decision.game;
+    const seat = decision.seat;
     let issued = "";
-    if (seat < 0) {
-      if (claimed) {
-        this.send(ws, { type: "error", message: "That seat has expired. Sit down again." });
-        return;
-      }
-      seat = current.seats.findIndex((player) => !player);
-      if (seat < 0) {
-        this.send(ws, { type: "error", message: "This table is full." });
-        try { ws.close(4000, "full"); } catch (err) { /* already gone */ }
-        return;
-      }
+    if (!decision.reclaim) {
       issued = token();
       seatPlayer(current, seat, cleanName(msg.name), await sha256(issued));
     }
