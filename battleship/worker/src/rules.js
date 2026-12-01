@@ -120,6 +120,23 @@ export function publicView(game, seat, now = Date.now()) {
   };
 }
 
+export function sitDown(game, { table, passHash, tokenHash }) {
+  const occupied = game && (game.seats[0] || game.seats[1]);
+  if (!occupied) {
+    const created = freshGame(table);
+    created.passHash = passHash;
+    return { game: created, seat: 0, reclaim: false };
+  }
+  if (game.passHash !== passHash) return { error: "Wrong passcode" };
+  if (tokenHash) {
+    const seat = game.seats.findIndex((player) => player && player.tokenHash === tokenHash);
+    if (seat >= 0) return { game, seat, reclaim: true };
+  }
+  const seat = game.seats.findIndex((player) => !player);
+  if (seat < 0) return { error: "Table is full" };
+  return { game, seat, reclaim: false };
+}
+
 export function seatPlayer(game, seat, name, tokenHash) {
   game.seats[seat] = {
     name,
