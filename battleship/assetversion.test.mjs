@@ -7,7 +7,7 @@ function check(file, base) {
   const version = marked[1];
   if (!/^[A-Za-z0-9._-]+$/.test(version)) throw new Error(`bad asset version ${version}`);
   const refs = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
-  const local = refs.filter((ref) => !ref.startsWith("data:") && !ref.startsWith("http"));
+  const local = refs.filter((ref) => !ref.startsWith("data:") && !ref.startsWith("http") && !ref.startsWith("#") && ref !== "/");
   if (!local.length) throw new Error(`no local assets in ${file}`);
   for (const ref of local) {
     const query = new URL(ref, base).searchParams.get("v");

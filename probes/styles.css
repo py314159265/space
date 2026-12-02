@@ -63,8 +63,12 @@ body.card-open .dim { display: block; }
 
 .masthead {
   position: absolute; top: 14px; left: 22px; z-index: 6;
-  display: flex; gap: 10px; align-items: flex-start; pointer-events: none;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; pointer-events: none;
   max-width: calc(100% - var(--dock) - 160px);
+}
+.hub {
+  flex: 1 0 100%; pointer-events: auto;
+  color: var(--gold); text-decoration: none; font-size: 12px; letter-spacing: 0.04em;
 }
 .sigil { width: 40px; height: 40px; margin-top: 8px; flex: none; overflow: visible; }
 .sigil ellipse { fill: none; stroke: var(--gold); stroke-width: 1.1; opacity: 0.75; }
