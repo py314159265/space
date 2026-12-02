@@ -485,6 +485,10 @@ function addLabel(text, cls, minor, getPos, space = "solar", extra = {}) {
   el.className = "label" + (cls ? " " + cls : "");
   el.textContent = text;
   el.dataset.minor = minor ? "1" : "0";
+  if (extra.id) {
+    el.classList.add("craft-hit");
+    el.dataset.id = extra.id;
+  }
   labelsEl.appendChild(el);
   labelEls.push({
     el, getPos, minor, text, space,
@@ -586,14 +590,17 @@ function buildScene() {
           vV = normalize(-p.xyz);
           gl_Position = projectionMatrix * p;
         }`,
+      uniforms: { uFade: { value: 1 } },
       fragmentShader: `
         varying vec3 vN; varying vec3 vV;
+        uniform float uFade;
         void main() {
           float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.4);
-          gl_FragColor = vec4(0.62, 0.76, 0.88, rim * 0.07);
+          gl_FragColor = vec4(0.62, 0.76, 0.88, rim * 0.07 * uFade);
         }`,
     }),
   );
+  shell.userData.fade = shell.material.uniforms.uFade;
   solar.add(shell);
   const eq = [];
   for (let i = 0; i <= 96; i++) {
@@ -729,7 +736,7 @@ function buildEarthScene() {
     addLabel(hollow ? "Roman" : (meta.label || meta.name), hollow ? "gold" : "", false, () => {
       if (!meta.planned && phaseOf(meta, when) === "hidden") return null;
       return textAt;
-    }, "earth", { leader: true, anchor: () => g.getWorldPosition(new THREE.Vector3()) });
+    }, "earth", { id, leader: true, anchor: () => g.getWorldPosition(new THREE.Vector3()) });
     g.userData.localFor = id;
   };
   placeL2("jwst", [0.15, 1.55, 0.15], [-2.4, 2.15, 0.2], false);
@@ -791,9 +798,42 @@ function placeCraft(meta) {
   const hotOne = hot === meta.id || selected === meta.id;
   g.scale.setScalar(1);
   if (sprite) {
+    const rest = hotOne ? 1 : ended || meta.inactive ? 0.84 : 1;
+    sprite.userData.restOpacity = rest;
+    sprite.material.transparent = true;
+    sprite.material.opacity = selected && selected !== meta.id ? rest * 0.3 : rest;
     sprite.material.color.setHex(craftTint(meta, ended, hotOne));
-    sprite.material.opacity = hotOne ? 1 : ended || meta.inactive ? 0.84 : 1;
   }
+}
+
+function applyFocus() {
+  const on = Boolean(selected);
+  document.body.classList.toggle("focus-craft", on);
+  const keep = new Set();
+  if (selected && craftGroups[selected]) craftGroups[selected].traverse((obj) => keep.add(obj));
+  if (pathGroup) pathGroup.traverse((obj) => keep.add(obj));
+  const fadeNode = (obj) => {
+    if (obj.userData && obj.userData.fade) {
+      obj.userData.fade.value = on ? 0.3 : 1;
+      return;
+    }
+    if (obj.userData && obj.userData.marker) return;
+    if (!obj.material || keep.has(obj)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (mat.userData.baseOpacity == null) {
+        mat.userData.baseOpacity = mat.opacity == null ? 1 : mat.opacity;
+        mat.userData.baseTransparent = Boolean(mat.transparent);
+      }
+      const faded = on;
+      mat.opacity = faded ? mat.userData.baseOpacity * 0.3 : mat.userData.baseOpacity;
+      mat.transparent = faded ? true : mat.userData.baseTransparent;
+      mat.needsUpdate = true;
+    }
+  };
+  solar.traverse(fadeNode);
+  localGroup.traverse(fadeNode);
+  for (const item of labelEls) item.el.classList.toggle("is-focus", Boolean(item.id && item.id === selected));
 }
 
 function updateWorld() {
@@ -813,6 +853,7 @@ function updateWorld() {
   }
   for (const meta of CRAFT) placeCraft(meta);
   refreshPath();
+  applyFocus();
   localGroup.traverse((obj) => {
     if (!obj.userData.localFor) return;
     const meta = byId[obj.userData.localFor];
@@ -908,6 +949,7 @@ function openCard(id) {
   $("dock").scrollTop = 0;
   placeCraft(meta);
   refreshPath();
+  applyFocus();
 }
 function closeCard() {
   if (!selected) return;
@@ -922,6 +964,7 @@ function closeCard() {
   if (craftGroups[prev]) craftGroups[prev].scale.setScalar(1);
   $("hover-lines").replaceChildren();
   refreshPath();
+  applyFocus();
 }
 
 function dockIcon(group) {
@@ -1284,16 +1327,23 @@ function bind() {
 
   const pointers = new Map();
   let drag = null;
-  canvas.addEventListener("pointerdown", (event) => {
+  const beginDrag = (event, labelId) => {
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     drag = {
       x: event.clientX, y: event.clientY, lx: event.clientX, ly: event.clientY,
       moved: false, button: event.button, az, el, radius, target: target.clone(),
-      earthAz, earthEl, earthTarget: earthTarget.clone(),
+      earthAz, earthEl, earthTarget: earthTarget.clone(), labelId,
     };
     cancelViewMotion();
     rotating = event.button === 0 && !event.shiftKey;
+  };
+  canvas.addEventListener("pointerdown", (event) => beginDrag(event, null));
+  labelsEl.addEventListener("pointerdown", (event) => {
+    const label = event.target.closest(".craft-hit");
+    if (!label || label.hidden || !label.dataset.id) return;
+    event.stopPropagation();
+    beginDrag(event, label.dataset.id);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!pointers.has(event.pointerId)) return;
@@ -1335,9 +1385,12 @@ function bind() {
   const endPointer = (event) => {
     pointers.delete(event.pointerId);
     if (pointers.size === 0 && drag && !drag.moved) {
-      const picked = pickCraft(event);
-      if (picked) openCard(picked);
-      else closeCard();
+      if (drag.labelId) openCard(drag.labelId);
+      else {
+        const picked = pickCraft(event);
+        if (picked) openCard(picked);
+        else closeCard();
+      }
     }
     if (pointers.size === 0) {
       drag = null;

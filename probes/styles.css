@@ -211,7 +211,20 @@ body.earth .scale-exag { display: block; }
 .label.ring { font-size: 11px; color: var(--muted); letter-spacing: 0.12em; transform: translate(-50%, 4px); }
 .label.gold { color: var(--gold); letter-spacing: 0.12em; text-transform: uppercase; }
 .label.left { transform: translate(calc(-100% - 8px), -14px); }
-.label[hidden] { display: none; }
+.label[hidden] { display: none !important; pointer-events: none !important; }
+.label.craft-hit {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  padding: 8px 12px;
+  margin: -8px -12px;
+}
+@media (pointer: coarse), (max-width: 720px) {
+  .label.craft-hit { min-height: 44px; display: inline-flex; align-items: center; padding: 12px 16px; margin: -12px -16px; }
+}
+body.focus-craft .label { opacity: 0.3; }
+body.focus-craft .label.is-focus { opacity: 1; }
 
 @media (max-width: 720px) {
   :root { --dock: 0px; }
