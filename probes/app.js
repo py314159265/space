@@ -896,7 +896,16 @@ function openCard(id) {
     row.classList.toggle("is-active", row.dataset.id === id);
     row.setAttribute("aria-pressed", row.dataset.id === id ? "true" : "false");
   });
-  dockScroll.querySelector(`.row[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
+  const row = dockScroll.querySelector(`.row[data-id="${id}"]`);
+  if (row && dockScroll.clientHeight) {
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < dockScroll.scrollTop) dockScroll.scrollTop = Math.max(0, top - 4);
+    else if (bottom > dockScroll.scrollTop + dockScroll.clientHeight) {
+      dockScroll.scrollTop = bottom - dockScroll.clientHeight + 4;
+    }
+  }
+  $("dock").scrollTop = 0;
   placeCraft(meta);
   refreshPath();
 }
@@ -1159,6 +1168,19 @@ function frameSolar() {
   const dist = Math.max(maxR / Math.tan(vHalf), maxR / Math.tan(hHalf));
   radius = dist * (phoneQuery.matches ? 1.38 : 1.26);
 }
+function cardAnchor() {
+  const card = $("card");
+  if (!card || card.hidden) return null;
+  const box = card.getBoundingClientRect();
+  const stageBox = stage.getBoundingClientRect();
+  if (box.width < 8 || box.height < 8) return null;
+  const phone = phoneQuery.matches;
+  return {
+    x: (phone ? box.left + box.width / 2 : box.left) - stageBox.left,
+    y: box.top - stageBox.top,
+    phone,
+  };
+}
 function drawConnector() {
   const svg = $("hover-lines");
   svg.replaceChildren();
@@ -1167,16 +1189,21 @@ function drawConnector() {
   const scr = projectToScreen(craftGroups[selected].getWorldPosition(tmp2));
   stage.style.setProperty("--spot-x", `${scr.x}px`);
   stage.style.setProperty("--spot-y", `${scr.y}px`);
-  const card = $("card").getBoundingClientRect();
-  const stageBox = stage.getBoundingClientRect();
-  const x2 = card.left - stageBox.left;
-  const y2 = card.top - stageBox.top + 36;
+  const anchor = cardAnchor();
+  if (!anchor || scr.z < -1 || scr.z > 1) return;
+  if (anchor.phone && scr.y > anchor.y - 8) return;
   const ns = "http://www.w3.org/2000/svg";
   const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", `M ${scr.x + 10} ${scr.y} C ${(scr.x + x2) / 2} ${scr.y}, ${x2 - 30} ${y2}, ${x2} ${y2}`);
+  const y2 = anchor.y + (anchor.phone ? 0 : 28);
+  const x1 = scr.x + (anchor.phone ? 0 : 10);
+  const d = anchor.phone
+    ? `M ${x1} ${scr.y} C ${x1} ${(scr.y + y2) / 2}, ${anchor.x} ${(scr.y + y2) / 2}, ${anchor.x} ${y2}`
+    : `M ${x1} ${scr.y} C ${(x1 + anchor.x) / 2} ${scr.y}, ${anchor.x - 30} ${y2}, ${anchor.x} ${y2}`;
+  path.setAttribute("d", d);
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "rgba(201,168,106,0.75)");
   path.setAttribute("stroke-width", "1");
+  path.dataset.connector = "card";
   svg.appendChild(path);
 }
 
@@ -1224,11 +1251,19 @@ function bind() {
   const setList = (open) => {
     document.body.classList.toggle("list-open", open);
     $("list-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+    if (!open) $("dock").scrollTop = 0;
   };
+  const stopSheet = (event) => event.stopPropagation();
   $("list-toggle").addEventListener("click", () => {
     setList(!document.body.classList.contains("list-open"));
   });
-  $("dock-close").addEventListener("click", () => setList(false));
+  $("dock-close").addEventListener("pointerdown", stopSheet);
+  $("dock-close").addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setList(false);
+  });
+  $("card-close").addEventListener("pointerdown", stopSheet);
   window.addEventListener("resize", resize);
   window.addEventListener("keydown", (event) => {
     const typing = event.target && (event.target.closest("input, textarea, select") && event.target.type !== "range");
