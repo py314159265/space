@@ -882,6 +882,29 @@ function fmtAU(au) {
   if (au < 10) return `${au.toFixed(2)} AU`;
   return `${au.toFixed(1)} AU`;
 }
+function syncChip() {
+  const chip = $("focus-chip");
+  const show = Boolean(selected) && $("card").hidden;
+  chip.hidden = !show;
+  if (show) $("focus-info").textContent = `${byId[selected].name} · Info`;
+}
+function hideCard() {
+  document.body.classList.remove("card-open");
+  $("card").hidden = true;
+  syncChip();
+}
+function clearSelection() {
+  selected = null;
+  hot = null;
+  hideCard();
+  dockScroll.querySelectorAll(".row").forEach((row) => {
+    row.classList.remove("is-active");
+    row.setAttribute("aria-pressed", "false");
+  });
+  for (const meta of CRAFT) placeCraft(meta);
+  refreshPath();
+  applyFocus();
+}
 function openCard(id) {
   const meta = byId[id];
   if (!meta) return;
@@ -947,24 +970,10 @@ function openCard(id) {
     }
   }
   $("dock").scrollTop = 0;
-  placeCraft(meta);
+  for (const item of CRAFT) placeCraft(item);
   refreshPath();
   applyFocus();
-}
-function closeCard() {
-  if (!selected) return;
-  const prev = selected;
-  selected = null;
-  document.body.classList.remove("card-open");
-  $("card").hidden = true;
-  dockScroll.querySelectorAll(".row").forEach((row) => {
-    row.classList.remove("is-active");
-    row.setAttribute("aria-pressed", "false");
-  });
-  if (craftGroups[prev]) craftGroups[prev].scale.setScalar(1);
-  $("hover-lines").replaceChildren();
-  refreshPath();
-  applyFocus();
+  syncChip();
 }
 
 function dockIcon(group) {
@@ -1005,7 +1014,7 @@ function setWhenFromSlider() {
   $("slider-tag").textContent = atEnd ? "Today" : "";
   slider.setAttribute("aria-valuetext", formatWhen(when));
   updateWorld();
-  if (selected) openCard(selected);
+  if (selected && !$("card").hidden) openCard(selected);
 }
 function buildTicks() {
   const box = $("slider-years");
@@ -1289,7 +1298,9 @@ function bind() {
   $("zoom-out").addEventListener("click", () => zoomBy(1.22));
   $("reset-view").addEventListener("click", resetView);
   $("today").addEventListener("click", () => { slider.value = "1000"; setWhenFromSlider(); });
-  $("card-close").addEventListener("click", closeCard);
+  $("card-close").addEventListener("click", hideCard);
+  $("focus-info").addEventListener("click", () => { if (selected) openCard(selected); });
+  $("focus-clear").addEventListener("click", clearSelection);
   slider.addEventListener("input", setWhenFromSlider);
   const setList = (open) => {
     document.body.classList.toggle("list-open", open);
@@ -1311,8 +1322,9 @@ function bind() {
   window.addEventListener("keydown", (event) => {
     const typing = event.target && (event.target.closest("input, textarea, select") && event.target.type !== "range");
     if (event.key === "Escape") {
-      closeCard();
-      setList(false);
+      if (!$("card").hidden) hideCard();
+      else if (selected) clearSelection();
+      else setList(false);
     } else if (!typing && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "r" || event.key === "R")) {
       event.preventDefault();
       resetView();
@@ -1389,7 +1401,7 @@ function bind() {
       else {
         const picked = pickCraft(event);
         if (picked) openCard(picked);
-        else closeCard();
+        else clearSelection();
       }
     }
     if (pointers.size === 0) {
@@ -1404,9 +1416,9 @@ function bind() {
     recenterSun();
   });
   stage.addEventListener("pointerdown", (event) => {
-    if (event.target.closest(".card, .dock, .controls, .toolbar")) return;
+    if (event.target.closest(".card, .dock, .controls, .toolbar, .focus-chip")) return;
     if (event.target === canvas) return;
-    closeCard();
+    clearSelection();
   });
 }
 function zoomBy(factor) {
