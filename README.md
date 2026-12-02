@@ -41,7 +41,7 @@ Open <http://localhost:8000/> and <http://localhost:8000/probes/>. The atlas req
 
 ## Battleship
 
-The game is a static page at `/battleship/`. Sit down with a table name and a passcode. An unused name opens the table; the same name and passcode takes the other seat. The server keeps both fleets and only reports hits, misses, and ships that have sunk. A refresh uses a seat token stored in the browser so the same person sits back down.
+The game is a static page at `/battleship/`. A pink coat of the same game is at `/battleship/pink/`; both use the same tables. Sit down with a table name and a passcode. An unused name opens the table; the same name and passcode takes the other seat. The server keeps both fleets and only reports hits, misses, and ships that have sunk. A refresh uses a seat token stored in the browser so the same person sits back down.
 
 While the page is opened on localhost it talks to a worker on port 8787. Otherwise it uses the address in `battleship/config.js`.
 

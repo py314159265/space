@@ -45,7 +45,16 @@ check("both ready starts the battle", markReady(game, 1, other) === null && game
 check("a miss changes the turn", fireAt(game, 0, "A1").result === "miss" && game.turn === 1);
 const view = publicView(game, 0);
 check("your own fleet is included", view.fleet.some((ship) => ship.cells.includes("A1")));
-check("the opponent fleet is not included", !JSON.stringify(view).includes("A10"));
+check("the opponent fleet is not included", view.friendFleet == null && !JSON.stringify(view).includes("A10"));
+game.phase = "over";
+game.winner = 0;
+const revealed = publicView(game, 0);
+check("a finished game reveals the other fleet", revealed.friendFleet.some((ship) => ship.cells.includes("A10")));
+game.phase = "place";
+game.winner = null;
+check("a rematch hides that fleet again", publicView(game, 0).friendFleet == null);
+game.phase = "play";
+game.turn = 1;
 check("a sailor still sees their own fleet", publicView(game, 1).fleet.some((ship) => ship.cells.includes("A10")));
 check("firing out of turn is refused", fireAt(game, 0, "J1").error);
 check("a hit is recorded", fireAt(game, 1, "A3").result === "hit");
