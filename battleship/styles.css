@@ -69,6 +69,10 @@ h2 {
   font-size: 1.05rem;
   text-align: center;
 }
+.hub {
+  display: inline-block; margin: 0 0 0.85rem;
+  color: var(--gold); text-decoration: none; font-size: 0.86rem; letter-spacing: 0.03em;
+}
 .kicker {
   text-align: center;
   color: var(--gold);
