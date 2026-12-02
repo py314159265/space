@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,650&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261201c">
-  <script>window.BS_VERSION = "20261201c";</script>
+  <link rel="stylesheet" href="styles.css?v=20261201d">
+  <script>window.BS_VERSION = "20261201d";</script>
 </head>
 <body>
   <div class="sky" aria-hidden="true"></div>
@@ -81,10 +81,29 @@
       <div class="overlay" id="overlay" hidden>
         <h2 id="overlay-title">You win</h2>
         <p id="overlay-note"></p>
+        <button type="button" class="ghost" id="show-boards">Show boards</button>
         <button type="button" class="gold" id="rematch">Rematch</button>
         <button type="button" class="ghost" id="leave">Leave table</button>
       </div>
     </section>
+    <div id="reveal" class="reveal" hidden>
+      <div class="reveal-card">
+        <div class="reveal-top">
+          <h2>Fleets</h2>
+          <button type="button" class="ghost" id="reveal-close">Close</button>
+        </div>
+        <div class="reveal-boards">
+          <section>
+            <h3 id="reveal-you">Your fleet</h3>
+            <div id="reveal-own"></div>
+          </section>
+          <section>
+            <h3 id="reveal-friend">Friend's fleet</h3>
+            <div id="reveal-friend-board"></div>
+          </section>
+        </div>
+      </div>
+    </div>
     <div id="confirm" class="overlay confirm" hidden>
       <h2>Surrender?</h2>
       <p>This ends the game for both of you.</p>
@@ -92,9 +111,9 @@
       <button type="button" class="gold" id="surrender-no">Keep playing</button>
     </div>
   </main>
-  <script src="config.js?v=20261201c"></script>
-  <script src="cues.js?v=20261201c"></script>
-  <script src="sounds.js?v=20261201c"></script>
-  <script src="app.js?v=20261201c"></script>
+  <script src="config.js?v=20261201d"></script>
+  <script src="cues.js?v=20261201d"></script>
+  <script src="sounds.js?v=20261201d"></script>
+  <script src="app.js?v=20261201d"></script>
 </body>
 </html>

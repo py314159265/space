@@ -17,6 +17,10 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+function logEvent(entry) {
+  console.log(JSON.stringify(entry));
+}
+
 async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -161,6 +165,7 @@ export class GameTable {
       return;
     }
     const claimed = msg.token ? await sha256(String(msg.token)) : "";
+    const opening = !game || !(game.seats[0] || game.seats[1]);
     const decision = sitDown(game, {
       table,
       passHash: await sha256(passcode.trim()),
@@ -186,6 +191,8 @@ export class GameTable {
       }
     }
     ws.serializeAttachment({ seat, tokenHash: current.seats[seat].tokenHash });
+    if (opening) logEvent({ event: "table.created", table: current.table });
+    if (!decision.reclaim) logEvent({ event: "player.joined", table: current.table, seat });
     if (issued) {
       const view = publicView(current, seat);
       await this.persist(current);
@@ -207,6 +214,7 @@ export class GameTable {
       this.send(ws, { type: "error", message: problem });
       return;
     }
+    if (game.phase === "play") logEvent({ event: "game.started", table: game.table });
     await this.persist(game);
   }
 
@@ -219,6 +227,7 @@ export class GameTable {
       this.send(ws, { type: "error", message: result.error });
       return;
     }
+    if (game.phase === "over") logEvent({ event: "game.ended", table: game.table, winner: game.winner, reason: game.reason || "ships" });
     await this.persist(game);
   }
 
@@ -226,11 +235,13 @@ export class GameTable {
     if (!game) return;
     const seat = this.seatOf(ws, game);
     if (seat == null) return;
+    const before = game.phase;
     const problem = requestRematch(game, seat);
     if (problem) {
       this.send(ws, { type: "error", message: problem });
       return;
     }
+    if (before === "over" && game.phase === "place") logEvent({ event: "rematch", table: game.table });
     await this.persist(game);
   }
 
@@ -250,16 +261,24 @@ export class GameTable {
     await this.persist(game);
   }
 
+  async finish(ws, game, run) {
+    const before = game && game.phase;
+    await this.act(ws, game, run);
+    if (game && before !== "over" && game.phase === "over") {
+      logEvent({ event: "game.ended", table: game.table, winner: game.winner, reason: game.reason || "ships" });
+    }
+  }
+
   async surrender(ws, game) {
-    await this.act(ws, game, (seat) => surrender(game, seat));
+    await this.finish(ws, game, (seat) => surrender(game, seat));
   }
 
   async claim(ws, game) {
-    await this.act(ws, game, (seat) => claimWin(game, seat, Date.now()));
+    await this.finish(ws, game, (seat) => claimWin(game, seat, Date.now()));
   }
 
   async end(ws, game) {
-    await this.act(ws, game, (seat) => endQuiet(game, seat, Date.now()));
+    await this.finish(ws, game, (seat) => endQuiet(game, seat, Date.now()));
   }
 
   async leave(ws, game) {
@@ -284,6 +303,7 @@ export class GameTable {
     if (!game) return;
     const now = Date.now();
     if (now - (game.touched || 0) >= DAY) {
+      logEvent({ event: "table.expired", table: game.table });
       for (const sock of this.ctx.getWebSockets()) {
         try { sock.close(4002, "expired"); } catch (err) { /* already gone */ }
       }

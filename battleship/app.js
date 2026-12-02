@@ -261,6 +261,7 @@
     }
     const over = $("overlay");
     over.hidden = view.phase !== "over";
+    $("show-boards").hidden = view.phase !== "over";
     if (view.phase === "over") {
       const [title, note] = resultCopy(view);
       $("overlay-title").textContent = title;
@@ -282,6 +283,40 @@
     }
     if (view.reason === "ended" || view.winner == null) return ["Game ended", "The table is clear."];
     return won ? ["You win", "Their harbor is quiet."] : ["You lose", "Your fleet is at rest."];
+  }
+
+  let revealOwn = null;
+  let revealFriend = null;
+
+  function paintFleet(cells, ships, shots) {
+    for (const cell of Object.values(cells)) clearCell(cell);
+    const marks = shots || {};
+    for (const ship of ships || []) {
+      for (const id of ship.cells) if (cells[id]) cells[id].classList.add("ship");
+    }
+    for (const [id, result] of Object.entries(marks)) {
+      if (!cells[id]) continue;
+      cells[id].classList.add(result === "miss" ? "miss" : result === "sunk" ? "sunk" : "hit");
+    }
+  }
+
+  function paintReveal(view) {
+    const you = view.you && view.you.name ? view.you.name : "You";
+    const friend = view.opponent && view.opponent.name ? view.opponent.name : "Friend";
+    $("reveal-you").textContent = `Your fleet · ${you}`;
+    $("reveal-friend").textContent = `Friend's fleet · ${friend}`;
+    paintFleet(revealOwn, view.fleet, view.incoming);
+    paintFleet(revealFriend, view.friendFleet, view.enemy);
+  }
+
+  function openReveal() {
+    if (!state.view || state.view.phase !== "over") return;
+    $("reveal").hidden = false;
+    paintReveal(state.view);
+  }
+
+  function closeReveal() {
+    $("reveal").hidden = true;
   }
 
   function lineText(entry, seat) {
@@ -341,6 +376,9 @@
       if (view.winner === view.seat) window.BattleSound.playWin();
       else if (view.winner != null) window.BattleSound.playLose();
     }
+    if (view.phase !== "over") closeReveal();
+    else if (state.phaseSeen !== "over") openReveal();
+    else if (!$("reveal").hidden) paintReveal(view);
     state.phaseSeen = view.phase;
     paintSeats(view);
     if (view.phase === "lobby") {
@@ -547,6 +585,11 @@
     if (!state.aim) return;
     send({ type: "fire", cell: state.aim });
   });
+  $("show-boards").addEventListener("click", openReveal);
+  $("reveal-close").addEventListener("click", closeReveal);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !$("reveal").hidden) closeReveal();
+  });
   $("rematch").addEventListener("click", () => {
     state.draft = [];
     state.active = "carrier";
@@ -580,6 +623,7 @@
     state.cursor = { primed: false, seen: 0 };
     state.phaseSeen = "";
     $("confirm").hidden = true;
+    closeReveal();
     $("away").hidden = true;
     $("wait").hidden = true;
     $("leave-lobby").hidden = true;
@@ -592,6 +636,8 @@
 
   bootMute();
   bootBoards();
+  revealOwn = boardShell($("reveal-own"));
+  revealFriend = boardShell($("reveal-friend-board"));
   renderShipList();
   paintPlace();
 

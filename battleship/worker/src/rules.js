@@ -113,6 +113,9 @@ export function publicView(game, seat, now = Date.now()) {
     } : null,
     shipsLeft: [shipsLeft(me && me.ships, incoming), shipsLeft(them && them.ships, enemy)],
     fleet: me && me.ships ? me.ships.map((ship) => ({ id: ship.id, name: ship.name, cells: ship.cells })) : null,
+    friendFleet: game.phase === "over" && them && them.ships
+      ? them.ships.map((ship) => ({ id: ship.id, name: ship.name, cells: ship.cells }))
+      : null,
     incoming,
     enemy,
     sunk: sunkShips,
