@@ -35,6 +35,7 @@ let scene;
 let solar;
 let localGroup;
 let trailGroup;
+let pathGroup;
 let planetGroups = {};
 let craftGroups = {};
 let labelEls = [];
@@ -225,6 +226,109 @@ function trailVectors(meta, ms) {
   return smoothTrail(slice.map((p) => project(p.x, p.y, p.z)));
 }
 
+/* The selected craft's path. Flown samples are a solid line; samples after
+ * the clock are dashed. Horizons tracks stop at the latest fetch, so there
+ * is no coast past the last sample: a straight-line push would ignore the
+ * Sun. Craft without a track borrow the host planet's heliocentric arc
+ * (Earth for the L2 telescopes, within about 0.01 AU of the real halo;
+ * the planet itself for a lander or orbiter whose cruise is not in the
+ * bundle). A single fixed point, such as a comet nucleus, has no arc. */
+function decimate(points, max) {
+  if (points.length <= max) return points;
+  const step = Math.ceil((points.length - 1) / (max - 1));
+  const out = [];
+  for (let i = 0; i < points.length; i += step) out.push(points[i]);
+  if (out[out.length - 1] !== points[points.length - 1]) out.push(points[points.length - 1]);
+  return out;
+}
+function planetArc(name, fromMs, toMs) {
+  const span = Math.max(toMs - fromMs, DAY);
+  const steps = Math.min(140, Math.max(24, Math.round(span / (14 * DAY))));
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const st = planetXYZ(name, fromMs + (span * i) / steps);
+    pts.push(project(st.x, st.y, st.z));
+  }
+  return pts;
+}
+function accentOf(meta) {
+  if (meta.color) return meta.color;
+  if (meta.group === "ended") return 0xc4a48a;
+  if (meta.inactive) return 0xb3ab9c;
+  if (meta.planned) return 0xe7d3a4;
+  return 0xf6f1e6;
+}
+function splitClock(points, times, ms) {
+  const flown = [];
+  const ahead = [];
+  for (let i = 0; i < points.length; i++) {
+    if (times[i] <= ms) flown.push(points[i]);
+    else ahead.push(points[i]);
+  }
+  if (ahead.length && flown.length) ahead.unshift(flown[flown.length - 1]);
+  return { flown: decimate(flown, 180), ahead: decimate(ahead, 80) };
+}
+function selectionPath(meta, ms) {
+  const tr = tracks[meta.id];
+  if (tr && tr.ms && tr.ms.length >= 2) {
+    const launch = msOf(meta.launched);
+    const pts = [];
+    const times = [];
+    for (let i = 0; i < tr.ms.length; i++) {
+      if (launch && tr.ms[i] < launch - 2 * DAY) continue;
+      pts.push(project(tr.x[i], tr.y[i], tr.z[i]));
+      times.push(tr.ms[i]);
+    }
+    if (pts.length >= 2) return splitClock(pts, times, ms);
+  }
+  let host = null;
+  if (meta.earth) host = "Earth";
+  else if (meta.body) host = meta.body;
+  else if (meta.cluster === "mars") host = "Mars";
+  if (!host || !ELEMENTS[host]) return { flown: [], ahead: [] };
+  const from = msOf(meta.arrived) || msOf(meta.launched) || T0;
+  const end = msOf(meta.ended) || T1;
+  const flownEnd = Math.min(ms, end);
+  const flown = from < flownEnd ? planetArc(host, from, flownEnd) : [];
+  const ahead = ms < end ? planetArc(host, ms, Math.min(end, T1)) : [];
+  if (ahead.length && flown.length) ahead.unshift(flown[flown.length - 1]);
+  return { flown, ahead };
+}
+function pathLine(points, color, dashed) {
+  if (!points || points.length < 2) return null;
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  const mat = dashed
+    ? new THREE.LineDashedMaterial({
+      color, transparent: true, opacity: 0.8, dashSize: 1.1, gapSize: 0.55, depthWrite: false,
+    })
+    : new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false });
+  const line = new THREE.Line(geo, mat);
+  if (dashed) line.computeLineDistances();
+  line.frustumCulled = false;
+  line.renderOrder = 3;
+  return line;
+}
+function clearGroup(group) {
+  for (const child of [...group.children]) {
+    child.geometry?.dispose();
+    if (child.material) child.material.dispose();
+    group.remove(child);
+  }
+}
+function refreshPath() {
+  if (!pathGroup) return;
+  clearGroup(pathGroup);
+  if (!selected || mode !== "solar") return;
+  const meta = byId[selected];
+  if (!meta || phaseOf(meta, when) === "hidden" || phaseOf(meta, when) === "planned") return;
+  const { flown, ahead } = selectionPath(meta, when);
+  const color = accentOf(meta);
+  const solid = pathLine(flown, color, false);
+  const dashed = pathLine(ahead, color, true);
+  if (solid) pathGroup.add(solid);
+  if (dashed) pathGroup.add(dashed);
+}
+
 const silhouetteTextures = {};
 function craftKind(meta) {
   if (["jwst", "gaia", "euclid", "roman"].includes(meta.id)) {
@@ -402,7 +506,9 @@ function buildScene() {
   localGroup = new THREE.Group();
   localGroup.visible = false;
   trailGroup = new THREE.Group();
+  pathGroup = new THREE.Group();
   solar.add(trailGroup);
+  solar.add(pathGroup);
   scene.add(solar, localGroup);
 
   const starN = phone ? 500 : 900;
@@ -706,6 +812,7 @@ function updateWorld() {
     }
   }
   for (const meta of CRAFT) placeCraft(meta);
+  refreshPath();
   localGroup.traverse((obj) => {
     if (!obj.userData.localFor) return;
     const meta = byId[obj.userData.localFor];
@@ -791,6 +898,7 @@ function openCard(id) {
   });
   dockScroll.querySelector(`.row[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
   placeCraft(meta);
+  refreshPath();
 }
 function closeCard() {
   if (!selected) return;
@@ -804,6 +912,7 @@ function closeCard() {
   });
   if (craftGroups[prev]) craftGroups[prev].scale.setScalar(1);
   $("hover-lines").replaceChildren();
+  refreshPath();
 }
 
 function dockIcon(group) {
@@ -1112,16 +1221,20 @@ function bind() {
   $("today").addEventListener("click", () => { slider.value = "1000"; setWhenFromSlider(); });
   $("card-close").addEventListener("click", closeCard);
   slider.addEventListener("input", setWhenFromSlider);
-  $("list-toggle").addEventListener("click", () => {
-    const open = document.body.classList.toggle("list-open");
+  const setList = (open) => {
+    document.body.classList.toggle("list-open", open);
     $("list-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  $("list-toggle").addEventListener("click", () => {
+    setList(!document.body.classList.contains("list-open"));
   });
+  $("dock-close").addEventListener("click", () => setList(false));
   window.addEventListener("resize", resize);
   window.addEventListener("keydown", (event) => {
     const typing = event.target && (event.target.closest("input, textarea, select") && event.target.type !== "range");
     if (event.key === "Escape") {
       closeCard();
-      document.body.classList.remove("list-open");
+      setList(false);
     } else if (!typing && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "r" || event.key === "R")) {
       event.preventDefault();
       resetView();
