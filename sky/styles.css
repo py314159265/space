@@ -86,31 +86,37 @@ h1 {
 
 .stage { position: relative; height: 100%; height: 100dvh; overflow: hidden; background: var(--ink); touch-action: none; }
 #sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.chrome {
+  position: absolute; z-index: 4;
+  top: calc(max(10px, env(safe-area-inset-top)) + 1.25rem);
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex; flex-flow: row wrap; align-items: center; justify-content: center;
+  gap: 0.5rem 0.55rem;
+  pointer-events: none;
+}
 .hud {
-  position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 1.5rem); left: 50%; transform: translateX(-50%);
   margin: 0; padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 999px;
   background: rgba(7, 11, 18, 0.72); letter-spacing: 0.08em; font-size: 13px; white-space: nowrap;
-  max-width: calc(100% - 8.2rem); overflow: hidden; text-overflow: ellipsis;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  flex: 0 0 auto; order: 2;
+  pointer-events: none;
 }
 #orient-debug {
-  position: absolute; z-index: 5; left: 10px; right: 10px;
-  top: calc(max(12px, env(safe-area-inset-top)) + 9.2rem);
-  margin: 0; padding: 0.55rem 0.7rem; border-radius: 12px;
+  width: 100%; margin: 0; padding: 0.55rem 0.7rem; border-radius: 12px;
   border: 1px solid var(--line); background: rgba(7, 11, 18, 0.88);
   color: var(--paper); font: 12px ui-monospace, monospace; white-space: pre-wrap;
   pointer-events: none;
 }
 .banner, .guide {
-  position: absolute; z-index: 5; left: 50%; transform: translateX(-50%);
-  top: calc(max(12px, env(safe-area-inset-top)) + 5.7rem);
-  margin: 0; width: min(22rem, calc(100% - 1.4rem)); text-align: center;
+  margin: 0; width: min(22rem, 100%); text-align: center;
   color: var(--gold); font-size: 0.92rem;
 }
 .banner {
   padding: 0.4rem 0.75rem; border-radius: 999px;
   border: 1px solid var(--line); background: rgba(7, 11, 18, 0.9);
+  pointer-events: auto;
 }
-.banner:not([hidden]) + .guide { top: calc(max(12px, env(safe-area-inset-top)) + 8.4rem); }
 .guide {
   display: flex; align-items: center; justify-content: center; gap: 0.4rem;
   pointer-events: none;
@@ -148,8 +154,9 @@ h1 {
 }
 
 .find {
-  position: absolute; z-index: 4; left: 10px; right: 10px;
-  top: calc(max(12px, env(safe-area-inset-top)) + 2.55rem);
+  position: relative; order: 1; flex: 1 1 8rem; width: auto;
+  min-width: min(100%, 13rem);
+  pointer-events: auto;
 }
 .find input {
   width: 100%; border-radius: 999px; border: 1px solid var(--line);
@@ -157,7 +164,8 @@ h1 {
   padding: 0.45rem 0.85rem;
 }
 .find ul {
-  list-style: none; margin: 0.35rem 0 0; padding: 0.25rem;
+  position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 0.35rem);
+  list-style: none; margin: 0; padding: 0.25rem;
   background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px;
   max-height: 38vh; overflow: auto;
 }
@@ -185,6 +193,9 @@ h1 {
 .sheet dd { margin: 0; }
 body.night .gate, body.night .sheet-card, body.night .bar, body.night .hud,
 body.night .banner, body.night .guide p, body.night .guide button { background-color: #140000; }
+.banner, .guide, #orient-debug { order: 3; flex: 1 0 100%; }
+.banner, .guide { max-width: 22rem; margin-inline: auto; }
 @media (min-width: 900px) {
   .bar { left: 50%; right: auto; transform: translateX(-50%); width: min(46rem, calc(100% - 2rem)); }
+  .chrome { left: 50%; right: auto; transform: translateX(-50%); width: min(52rem, calc(100% - 2rem)); }
 }

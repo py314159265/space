@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,650&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261202a">
+  <link rel="stylesheet" href="styles.css?v=20261203a">
 </head>
 <body>
   <a class="hub" href="/">← Space hub</a>
@@ -35,16 +35,18 @@
 
   <div class="stage" id="stage" hidden>
     <canvas id="sky" aria-label="The sky. Drag to look around in manual mode. Tap an object for details."></canvas>
-    <p class="hud" id="hud">● — · Alt —</p>
-    <pre id="orient-debug" hidden></pre>
-    <form class="find" id="find" role="search">
-      <input id="find-q" type="search" placeholder="Find a star or constellation" aria-label="Find a star or constellation" autocomplete="off">
-      <ul id="find-list" hidden></ul>
-    </form>
-    <p class="banner" id="banner" hidden>Center a known light in the ring, then tap it.</p>
-    <div class="guide" id="guide" hidden>
-      <p id="guide-label"></p>
-      <button type="button" id="guide-cancel" aria-label="Cancel guidance">×</button>
+    <div class="chrome">
+      <p class="hud" id="hud">● — · Alt —</p>
+      <form class="find" id="find" role="search">
+        <input id="find-q" type="search" placeholder="Find a star or constellation" aria-label="Find a star or constellation" autocomplete="off">
+        <ul id="find-list" hidden></ul>
+      </form>
+      <p class="banner" id="banner" hidden>Center a known light in the ring, then tap it.</p>
+      <div class="guide" id="guide" hidden>
+        <p id="guide-label"></p>
+        <button type="button" id="guide-cancel" aria-label="Cancel guidance">×</button>
+      </div>
+      <pre id="orient-debug" hidden></pre>
     </div>
     <div class="bar">
       <button type="button" class="now" id="now">Now</button>
@@ -71,9 +73,9 @@
       </div>
     </aside>
   </div>
-  <script>window.NG_VERSION = "20261202a";</script>
-  <script src="vendor/astronomy.browser.min.js?v=20261202a"></script>
-  <script src="orient.js?v=20261202a"></script>
-  <script src="app.js?v=20261202a"></script>
+  <script>window.NG_VERSION = "20261203a";</script>
+  <script src="vendor/astronomy.browser.min.js?v=20261203a"></script>
+  <script src="orient.js?v=20261203a"></script>
+  <script src="app.js?v=20261203a"></script>
 </body>
 </html>
