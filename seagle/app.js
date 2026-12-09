@@ -3,9 +3,11 @@
   const BEST_KEY = "seagle-best";
   const SOUND_KEY = "seagle-sound";
   const FOCAL = 2.35;
-  const LOW = new Set(["castle", "bucket", "towel", "chair"]);
-  const HIGH = new Set(["umbrella", "frisbee", "kite"]);
-  const BLOCK = new Set(["tower", "squirt"]);
+  const CRUISE = 1.55;
+  const DIVE_DUR = 0.74;
+  const CLIMB_DUR = 0.7;
+  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave"]);
+  const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull", "spray"]);
   const SNACK = new Set(["crab", "fries", "golden"]);
 
   const canvas = document.getElementById("c");
@@ -33,7 +35,7 @@
   const bits = [];
   const pops = [];
   const deco = Array.from({ length: 10 }, () => ({ kind: "deco", x: 0, z: 0, zAbs: 0, hue: 0 }));
-  const player = { lane: 0, x: 0, y: 0, jumpT: 0, duckT: 0, flap: 0, inv: 0, magnet: 0 };
+  const player = { lane: 0, x: 0, y: CRUISE, vy: 0, diveT: 0, climbT: 0, flap: 0, inv: 0, magnet: 0 };
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -153,9 +155,10 @@
     pops.length = 0;
     player.lane = 0;
     player.x = 0;
-    player.y = 0;
-    player.jumpT = 0;
-    player.duckT = 0;
+    player.y = CRUISE;
+    player.vy = 0;
+    player.diveT = 0;
+    player.climbT = 0;
     player.inv = 0;
     player.magnet = 0;
     hold = false;
@@ -239,21 +242,20 @@
     const roll = Math.random();
     if (roll < 0.07) { take("golden"); return; }
     if (roll < 0.16) { ents.push(ent(zAbs, -1, "wave")); return; }
-    if (roll < 0.32) {
-      take(pick(["tower", "squirt"]));
-      if (Math.random() < 0.65) take(Math.random() < 0.5 ? "crab" : "fries");
+    if (roll < 0.34) {
+      take(pick(["kite", "ball", "tower", "flag", "drone", "gull", "spray"]));
+      if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
-    if (roll < 0.55) {
-      take(pick(["umbrella", "frisbee", "kite"]));
-      take(pick(["castle", "bucket", "towel", "chair"]));
-      if (Math.random() < 0.75) take(Math.random() < 0.5 ? "crab" : "fries");
+    if (roll < 0.58) {
+      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel"]));
+      if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone", "spray"]));
+      if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
     if (roll < 0.78) {
-      take(pick(["castle", "bucket", "towel", "chair"]));
-      if (Math.random() < 0.55) take(pick(["umbrella", "frisbee", "kite"]));
-      if (Math.random() < 0.8) take(Math.random() < 0.5 ? "crab" : "fries");
+      take(pick(["castle", "umbrella", "chair", "head"]));
+      if (Math.random() < 0.75) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
     const snacks = 1 + ((Math.random() * 2) | 0);
@@ -297,22 +299,18 @@
     }
   }
 
-  function ducking() {
-    return player.duckT > 0 && player.y < 0.28;
+  function diving() {
+    return player.y < 0.62;
   }
   function hazardHits(kind) {
     if (player.inv > 0) return false;
-    const top = player.y + (ducking() ? 0.4 : 0.95);
-    if (LOW.has(kind)) return player.y < 0.58;
-    if (HIGH.has(kind)) return top > 0.8;
-    if (BLOCK.has(kind) || kind === "wave") return true;
+    if (GROUND_H.has(kind)) return player.y < 0.78;
+    if (AIR_H.has(kind)) return player.y < 2.05;
     return false;
   }
   function canGrab(kind) {
-    if (kind === "crab") return player.y < 0.9;
-    if (kind === "fries") return !ducking() && player.y < 1.55;
-    if (kind === "golden") return true;
-    return false;
+    if (kind === "golden" || player.magnet > 0) return true;
+    return diving();
   }
   function waveX(z) {
     const t = Math.max(0, Math.min(1, (11 - z) / 10));
@@ -323,19 +321,26 @@
     time += dt;
     if (shake > 0) shake = Math.max(0, shake - dt);
     if (mode !== "play" || hold) {
-      player.flap += dt * (mode === "menu" ? 5 : 9);
-      if (mode === "menu") player.y = 0.06 + Math.sin(time * 2.2) * 0.05;
+      player.flap += dt * (diving() ? 15 : 8);
+      if (mode === "menu") player.y = CRUISE + Math.sin(time * 2.2) * 0.08;
       return;
     }
     distance += pace() * dt;
     player.x += (player.lane - player.x) * Math.min(1, dt * 11);
-    if (player.jumpT > 0) {
-      player.jumpT -= dt;
-      const u = 1 - Math.max(0, player.jumpT) / 0.62;
-      player.y = Math.sin(Math.min(1, u) * Math.PI) * 1.42;
-    } else player.y = 0;
-    if (player.duckT > 0) player.duckT -= dt;
-    player.flap += dt * (player.jumpT > 0 ? 16 : 9);
+    const bob = Math.sin(time * 2.6) * 0.05;
+    let base = CRUISE + bob;
+    if (player.diveT > 0) {
+      player.diveT -= dt;
+      const u = 1 - Math.max(0, player.diveT) / DIVE_DUR;
+      base = CRUISE + (0.16 - CRUISE) * Math.sin(Math.min(1, u) * Math.PI);
+    } else if (player.climbT > 0) {
+      player.climbT -= dt;
+      const u = 1 - Math.max(0, player.climbT) / CLIMB_DUR;
+      base = CRUISE + (2.35 - CRUISE) * Math.sin(Math.min(1, u) * Math.PI);
+    }
+    player.vy = (base - player.y) / Math.max(dt, 0.001);
+    player.y = base;
+    player.flap += dt * (player.diveT > 0 || player.climbT > 0 ? 15 : 8);
     if (player.inv > 0) player.inv -= dt;
     if (player.magnet > 0) player.magnet -= dt;
     if (comboLeft > 0) comboLeft -= dt;
@@ -349,8 +354,9 @@
     for (let i = ents.length - 1; i >= 0; i--) {
       const e = ents[i];
       e.z = e.zAbs - distance;
-      if (player.magnet > 0 && SNACK.has(e.kind) && e.z < 11 && e.z > 0.4) {
-        e.x += (player.x - e.x) * Math.min(1, dt * 3.2);
+      if (player.magnet > 0 && SNACK.has(e.kind) && e.z < 12 && e.z > 0.5) {
+        e.x += (player.x - e.x) * Math.min(1, dt * 3.4);
+        e.zAbs -= dt * 5;
       }
       if (e.z < -1.2) {
         ents.splice(i, 1);
@@ -360,25 +366,36 @@
       const ex = e.kind === "wave" ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
       const reach = e.kind === "wave" ? 0.58 : 0.46;
       if (Math.abs(ex - player.x) > reach) continue;
-      e.resolved = true;
-      if (SNACK.has(e.kind)) {
-        if (canGrab(e.kind)) award(e.kind);
-      } else if (hazardHits(e.kind)) {
+      if (!SNACK.has(e.kind) && hazardHits(e.kind)) {
+        e.resolved = true;
         const names = {
-          castle: "A sandcastle got the glide.",
-          bucket: "A bucket was in the lane.",
-          towel: "A beach towel caught a wing.",
-          chair: "A deck chair was sitting there.",
-          umbrella: "An umbrella. Swoop under those.",
-          frisbee: "A frisbee clipped a wing.",
-          kite: "A kite string was no place to fly.",
-          tower: "The lifeguard tower does not move.",
-          squirt: "A water gun found its mark.",
-          wave: "The wash ran across the sand.",
+          castle: "A sandcastle caught the dive.",
+          bucket: "A bucket was on the sand.",
+          towel: "A towel snagged the dive.",
+          chair: "A deck chair caught the dive.",
+          umbrella: "An umbrella was waiting on the sand.",
+          head: "That was someone's head.",
+          wave: "The wash splashed the dive.",
+          kite: "A kite string crossed the glide.",
+          ball: "A beach ball was in the air.",
+          tower: "The lifeguard tower needs a climb.",
+          flag: "A flagpole stood in the lane.",
+          drone: "A drone hovered in the lane.",
+          gull: "Another gull had that air.",
+          spray: "Wave spray reached the glide.",
         };
         finish(names[e.kind] || "The beach won.");
         return;
       }
+    }
+    for (let i = ents.length - 1; i >= 0; i--) {
+      const e = ents[i];
+      if (e.resolved || !SNACK.has(e.kind) || e.z > 1.45 || e.z < 0.62) continue;
+      const ex = e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
+      if (Math.abs(ex - player.x) > 0.46) continue;
+      if (!canGrab(e.kind)) continue;
+      e.resolved = true;
+      award(e.kind);
     }
 
     for (let i = bits.length - 1; i >= 0; i--) {
@@ -501,59 +518,51 @@
     ctx.fill();
   }
 
-  function drawBird(x, y, z, pose) {
+  function drawBird(x, y, z) {
     const feet = proj(x, 0, z);
     const body = proj(x, y, z);
     const sc = unit(body.s);
-    ctx.fillStyle = "rgba(60, 40, 20, 0.2)";
+    const lift = Math.min(1.35, 1.15 / (0.5 + y * 0.32));
+    ctx.fillStyle = "rgba(40, 28, 16, 0.32)";
     ctx.beginPath();
-    ctx.ellipse(feet.sx, feet.sy, sc * 0.7, sc * 0.22, 0, 0, Math.PI * 2);
+    ctx.ellipse(feet.sx, feet.sy, sc * 0.95 * lift, sc * 0.28 * lift, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(body.sx, body.sy);
-    const roll = (player.lane - player.x) * 0.45;
-    ctx.rotate(roll);
-    const flap = Math.sin(player.flap) * (pose.duck ? 0.28 : 1);
+    const roll = (player.lane - player.x) * 0.85;
+    const pitch = Math.max(-0.45, Math.min(0.35, -player.vy * 0.04));
+    ctx.rotate(roll + pitch);
+    const flap = Math.sin(player.flap);
     const wing = (side) => {
-      const tipX = side * sc * 1.25;
-      const tipY = -sc * (0.15 + flap * 0.62);
+      const tipX = side * sc * 1.35;
+      const tipY = -sc * (0.2 + flap * 0.7);
       ctx.fillStyle = flap > 0 ? "#f7f4ee" : "#d5dde6";
       ctx.beginPath();
       ctx.moveTo(side * sc * 0.16, -sc * 0.02);
-      ctx.quadraticCurveTo(side * sc * 0.75, tipY - sc * 0.08, tipX, tipY);
-      ctx.quadraticCurveTo(side * sc * 0.8, tipY + sc * 0.38, side * sc * 0.18, sc * 0.16);
+      ctx.quadraticCurveTo(side * sc * 0.8, tipY - sc * 0.08, tipX, tipY);
+      ctx.quadraticCurveTo(side * sc * 0.85, tipY + sc * 0.4, side * sc * 0.18, sc * 0.16);
       ctx.fill();
     };
     wing(-1);
     wing(1);
     ctx.fillStyle = player.inv > 0 && Math.sin(time * 24) > 0 ? "#ffe08a" : "#f7f4ee";
     ctx.beginPath();
-    ctx.moveTo(0, sc * 0.08);
-    ctx.lineTo(-sc * 0.2, sc * (pose.duck ? 0.28 : 0.42));
-    ctx.lineTo(sc * 0.2, sc * (pose.duck ? 0.28 : 0.42));
+    ctx.moveTo(0, sc * 0.05);
+    ctx.lineTo(-sc * 0.18, sc * 0.4);
+    ctx.lineTo(sc * 0.18, sc * 0.4);
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(0, sc * 0.02, sc * (pose.duck ? 0.34 : 0.28), sc * (pose.duck ? 0.2 : 0.34), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, sc * 0.28, sc * 0.32, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(0, -sc * (pose.duck ? 0.18 : 0.38), sc * 0.16, sc * 0.17, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -sc * 0.38, sc * 0.16, sc * 0.17, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#f0b429";
     ctx.beginPath();
-    ctx.moveTo(0, -sc * (pose.duck ? 0.34 : 0.58));
-    ctx.lineTo(-sc * 0.07, -sc * (pose.duck ? 0.2 : 0.42));
-    ctx.lineTo(sc * 0.07, -sc * (pose.duck ? 0.2 : 0.42));
+    ctx.moveTo(0, -sc * 0.58);
+    ctx.lineTo(-sc * 0.07, -sc * 0.42);
+    ctx.lineTo(sc * 0.07, -sc * 0.42);
     ctx.fill();
-    if (!pose.duck && player.y < 0.2) {
-      ctx.strokeStyle = "#e07a2f";
-      ctx.lineWidth = Math.max(2, sc * 0.06);
-      ctx.beginPath();
-      ctx.moveTo(-sc * 0.08, sc * 0.28);
-      ctx.lineTo(-sc * 0.1, sc * 0.48);
-      ctx.moveTo(sc * 0.08, sc * 0.28);
-      ctx.lineTo(sc * 0.1, sc * 0.48);
-      ctx.stroke();
-    }
     ctx.restore();
   }
 
@@ -578,6 +587,10 @@
     ctx.fillStyle = "#243044";
     ctx.fillRect(-sc * 0.09, -sc * 1.14, sc * 0.045, sc * 0.045);
     ctx.fillRect(sc * 0.03, -sc * 1.14, sc * 0.045, sc * 0.045);
+    if (e.kind === "head") {
+      ctx.restore();
+      return;
+    }
     if (e.kind === "squirt") {
       ctx.strokeStyle = "rgba(70, 170, 220, 0.9)";
       ctx.lineWidth = Math.max(3, sc * 0.14);
@@ -798,17 +811,121 @@
     ctx.fill();
   }
 
+  function drawGolden(e) {
+    const p = proj(e.x, 1.55 + Math.sin(time * 4 + e.zAbs) * 0.08, e.z);
+    const sc = unit(p.s);
+    ctx.fillStyle = "#f0b429";
+    ctx.beginPath();
+    ctx.moveTo(p.sx, p.sy - sc * 0.36);
+    ctx.lineTo(p.sx - sc * 0.16, p.sy + sc * 0.06);
+    ctx.lineTo(p.sx + sc * 0.16, p.sy + sc * 0.06);
+    ctx.fill();
+    ctx.fillStyle = "#fff6c8";
+    for (let i = 0; i < 3; i++) ctx.fillRect(p.sx + (i - 1) * sc * 0.09, p.sy - sc * 0.62, sc * 0.05, sc * 0.3);
+  }
+  function drawBall(e) {
+    const p = proj(e.x, 1.6, e.z);
+    const sc = unit(p.s);
+    ctx.fillStyle = "#fff8ec";
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy, sc * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = e.hue % 2 ? "#e25b3a" : "#0f6f8c";
+    ctx.lineWidth = Math.max(1.5, sc * 0.05);
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy, sc * 0.28, 0.4, Math.PI - 0.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy, sc * 0.28, Math.PI + 0.3, Math.PI * 2 - 0.3);
+    ctx.stroke();
+  }
+  function drawFlag(e) {
+    const foot = proj(e.x, 0, e.z);
+    const top = proj(e.x, 1.9, e.z);
+    const sc = unit(top.s);
+    ctx.strokeStyle = "#8d6a45";
+    ctx.lineWidth = Math.max(2, sc * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(foot.sx, foot.sy);
+    ctx.lineTo(top.sx, top.sy);
+    ctx.stroke();
+    ctx.fillStyle = "#e25b3a";
+    ctx.beginPath();
+    ctx.moveTo(top.sx, top.sy);
+    ctx.lineTo(top.sx + sc * 0.5, top.sy + sc * 0.14);
+    ctx.lineTo(top.sx, top.sy + sc * 0.3);
+    ctx.fill();
+  }
+  function drawDrone(e) {
+    const p = proj(e.x, 1.65, e.z);
+    const sc = unit(p.s);
+    ctx.strokeStyle = "#243044";
+    ctx.lineWidth = Math.max(1.5, sc * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(p.sx - sc * 0.38, p.sy);
+    ctx.lineTo(p.sx + sc * 0.38, p.sy);
+    ctx.moveTo(p.sx, p.sy - sc * 0.22);
+    ctx.lineTo(p.sx, p.sy + sc * 0.22);
+    ctx.stroke();
+    ctx.fillStyle = "#6d7c8a";
+    for (const [dx, dy] of [[-0.38, 0], [0.38, 0], [0, -0.22], [0, 0.22]]) {
+      ctx.beginPath();
+      ctx.ellipse(p.sx + dx * sc, p.sy + dy * sc, sc * 0.14, sc * 0.05, time * 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#243044";
+    ctx.fillRect(p.sx - sc * 0.08, p.sy - sc * 0.06, sc * 0.16, sc * 0.12);
+  }
+  function drawOtherGull(e) {
+    const p = proj(e.x, 1.5, e.z);
+    const sc = unit(p.s) * 0.72;
+    const flap = Math.sin(time * 9 + e.zAbs);
+    ctx.fillStyle = "#f4f1ea";
+    const wing = (side) => {
+      ctx.beginPath();
+      ctx.moveTo(p.sx, p.sy);
+      ctx.quadraticCurveTo(p.sx + side * sc * 0.55, p.sy - sc * (0.15 + flap * 0.45), p.sx + side * sc * 1.05, p.sy + sc * 0.05);
+      ctx.quadraticCurveTo(p.sx + side * sc * 0.45, p.sy + sc * 0.18, p.sx, p.sy + sc * 0.06);
+      ctx.fill();
+    };
+    wing(-1);
+    wing(1);
+    ctx.beginPath();
+    ctx.ellipse(p.sx, p.sy, sc * 0.16, sc * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f0b429";
+    ctx.beginPath();
+    ctx.moveTo(p.sx, p.sy - sc * 0.28);
+    ctx.lineTo(p.sx - sc * 0.06, p.sy - sc * 0.12);
+    ctx.lineTo(p.sx + sc * 0.06, p.sy - sc * 0.12);
+    ctx.fill();
+  }
+  function drawSpray(e) {
+    ctx.fillStyle = "rgba(140, 210, 230, 0.9)";
+    for (let i = 0; i < 6; i++) {
+      const p = proj(e.x + Math.sin(i + e.zAbs) * 0.1, 0.85 + i * 0.2, e.z);
+      const sc = unit(p.s);
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, Math.max(2, sc * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   function drawEntity(e) {
     if (e.kind === "crab") drawCrab(e);
-    else if (e.kind === "fries" || e.kind === "golden" || e.kind === "squirt") drawPerson(e);
+    else if (e.kind === "fries" || e.kind === "head" || e.kind === "squirt") drawPerson(e);
+    else if (e.kind === "golden") drawGolden(e);
     else if (e.kind === "castle") drawCastle(e);
     else if (e.kind === "bucket") drawBucket(e);
     else if (e.kind === "towel" || e.kind === "deco-towel") drawTowel(e);
     else if (e.kind === "chair") drawChair(e);
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
-    else if (e.kind === "frisbee") drawFrisbee(e);
+    else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);
     else if (e.kind === "tower") drawTower(e);
+    else if (e.kind === "flag") drawFlag(e);
+    else if (e.kind === "drone") drawDrone(e);
+    else if (e.kind === "gull") drawOtherGull(e);
+    else if (e.kind === "spray") drawSpray(e);
     else if (e.kind === "wave") drawWave(e);
   }
 
@@ -838,7 +955,7 @@
     list.sort((a, b) => b.z - a.z);
     for (const item of list) {
       if (item.kind === "bird") {
-        drawBird(player.x, mode === "over" ? 0.02 : player.y, 0.92, { duck: ducking() || mode === "over" });
+        drawBird(player.x, mode === "over" ? 0.35 : player.y, 0.92);
       } else drawEntity(item);
     }
     for (const b of bits) {
@@ -866,20 +983,16 @@
     ctx.restore();
   }
 
-  function jump() {
+  function climb() {
     if (mode !== "play") return;
-    player.duckT = 0;
-    if (player.jumpT > 0.08) return;
-    player.jumpT = 0.62;
+    if (player.climbT > 0.05 || player.diveT > 0.05) return;
+    player.climbT = CLIMB_DUR;
     sfx.flap();
   }
-  function duck() {
+  function dive() {
     if (mode !== "play") return;
-    if (player.y > 0.35) {
-      player.jumpT = Math.min(player.jumpT, 0.08);
-      return;
-    }
-    player.duckT = 0.5;
+    if (player.diveT > 0.05 || player.climbT > 0.05) return;
+    player.diveT = DIVE_DUR;
     sfx.flap();
   }
   function steer(dir) {
@@ -897,8 +1010,8 @@
     if (mode === "pause" && (key === "Enter" || key === " ")) { resume(); return; }
     if (key === "ArrowLeft" || key === "a" || key === "A") steer(-1);
     else if (key === "ArrowRight" || key === "d" || key === "D") steer(1);
-    else if (key === "ArrowUp" || key === "w" || key === "W") jump();
-    else if (key === "ArrowDown" || key === "s" || key === "S") duck();
+    else if (key === "ArrowUp" || key === "w" || key === "W") climb();
+    else if (key === "ArrowDown" || key === "s" || key === "S") dive();
   }
 
   let touch = null;
@@ -915,8 +1028,8 @@
     touch = null;
     if (Math.hypot(dx, dy) < 28) return;
     if (Math.abs(dx) > Math.abs(dy)) steer(dx > 0 ? 1 : -1);
-    else if (dy < 0) jump();
-    else duck();
+    else if (dy < 0) climb();
+    else dive();
   }
 
   function resume() {
@@ -963,6 +1076,7 @@
       finish,
       state: () => ({
         mode, distance, score: total(), lane: player.lane, x: player.x, y: player.y,
+        dive: player.diveT, climb: player.climbT,
         crabs, chips, inv: player.inv, magnet: player.magnet, ents: ents.length,
       }),
       release() { hold = false; },
@@ -975,6 +1089,7 @@
           chips = stats.chips || 0;
         }
         for (const item of list) ents.push({ ...item, resolved: false, hue: item.hue || 1, zAbs: distance + item.z });
+        if (stats && stats.y != null) player.y = stats.y;
         hold = true;
         mode = "play";
         show("hud");
