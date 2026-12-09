@@ -380,6 +380,30 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(alb, vec3f(.85, .55, .28), ss(.8, 1., i.ao) * .3);
     emi = alb * .035; flu = .85; gloss = .25; bump = 1.5;
   }
+  if (mat == 1) {
+    // Loose rocks: ice, tholin, or veined stone. A minority carry a faint self-lit crack.
+    let kind = hs(sd * 17.13);
+    let crack = pow(ss(.12, .0, abs(fract(i.op.y * .55 + i.op.x * .13 + sk.a * .4) - .5)), 1.6);
+    if (kind < .34) {
+      alb = mix(vec3f(.5, .56, .6), vec3f(.28, .32, .36), sat(B.h));
+      alb = mix(alb, vec3f(.1, .12, .14), crack * .65);
+      gloss = .42; bump = .35;
+    } else if (kind < .72) {
+      alb = mix(vec3f(.05, .03, .018), vec3f(.13, .07, .035), A.c);
+      gloss = .04; bump = .65;
+    } else {
+      alb = mix(vec3f(.2, .16, .12), vec3f(.38, .3, .2), B.c);
+      alb = mix(alb, vec3f(.52, .48, .38), crack * .45);
+      gloss = .16; bump = .5;
+    }
+    if (fract(sd * 7.) > .84) {
+      let gh = hs(sd * 5.2);
+      var gc = vec3f(.18, .62, .66);
+      if (gh > .66) { gc = vec3f(.5, .32, .78); } else if (gh > .33) { gc = vec3f(.28, .62, .32); }
+      let pulse = .75 + .25 * sin(g.cam.w * .15 + sd * 36.);
+      emi = gc * (crack * .55 + ss(.5, .78, sk.b) * .22) * pulse;
+    }
+  }
   if (mat == 0) { bump = .22; }
   let rip = select(0., flt * gm.a * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
   let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
@@ -391,11 +415,12 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let ndl = sat(dot(N, L));
   let am = (amb(i.wp, N, v1.g, z) + side(i.wp, N, sat((v2.r - .5) * 2.7), z)) * ao;
   let dl = E * ndl * (.10 + mix(vec3f(.33), ca, ss(.1, .45, dot(n0, L))) * 2.5);
-  var c = alb * (dl + am) + emi + alb * flu * dot(dl + am, vec3f(.55, .32, .08));
+  let rockGlow = select(vec3f(0.), emi, mat == 1);
+  var c = alb * (dl + am) + (emi - rockGlow) + alb * flu * dot(dl + am, vec3f(.55, .32, .08));
   let H = normalize(V + L);
   c += E * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
   c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
-  return fin(fog(c, i.wp, z));
+  return fin(fog(c, i.wp, z) + rockGlow);
 }
 `;
 
@@ -509,12 +534,25 @@ struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @
   c += E * (pow(sat(dot(n, H)), 40.) * (.45 + ir * i.pr.z * 2.) + pow(sat(dot(n, H)), 9.) * .07) + am * ir * i.pr.z * pow(1. - ndv, 3.) * 1.5;
   c += E * trc * i.pr.y * pow(sat(dot(-V, L)), 3.) * 1.2;
   c += alb * i.pr.w * (.5 + 3. * dot(am + E * .3, vec3f(.55, .32, .08)));
+  // Self-lit accent, independent of the sun. About half the fronds, faint, stronger at the tip and along a vein.
+  let gp = hs(i.sd.x * 19.1 + i.sd.y * 7.3);
+  let gOn = step(.55, gp);
+  let gh = hs(i.sd.x * 4.4 + i.sd.y);
+  var gcol = vec3f(.25, .85, .9);
+  if (gh > .66) { gcol = vec3f(.62, .4, .95); } else if (gh > .38) { gcol = vec3f(.35, .8, .45); }
+  let vein = pow(ss(.2, .85, sin(i.uv.y * (9. + 5. * i.sd.y) + i.sd.x * 24.)), 1.3);
+  let tip = pow(ss(.4, 1., i.uv.y), 1.2);
+  let travel = ss(.18, .0, abs(fract(i.uv.y * (1.6 + i.sd.x) - g.cam.w * .04) - .5));
+  let pulse = .7 + .3 * sin(g.cam.w * .16 + i.sd.x * 28. + i.sd.y * 11.);
+  let gmask = gOn * (tip * .65 + vein * .4 + travel * .3) * pulse * ss(70., 12., dist);
+  let kelpGlow = gcol * gmask * (.08 + .1 * hs(i.sd.y * 11. + i.sd.x));
   // sparkle: whole-leaf glints that twinkle slowly
   let tw = pow(.5 + .5 * sin(g.cam.w * (.5 + i.sd.y * 1.4) + i.sd.x * 90.), 5.);
   let m = ss(.2, .0, abs(i.uv.y - (.35 + .45 * i.sd.y))) * (1. - i.uv.x * i.uv.x);
   let lit = .35 + E.g * 1.2;
   c += i.spc * i.pr.x * (.1 + tw) * m * lit * .6;
-  return fin(fog(c, i.wp, z));
+  // Added after the haze so the cool color survives the orange water, still fading with distance.
+  return fin(fog(c, i.wp, z) + kelpGlow);
 }
 `;
 

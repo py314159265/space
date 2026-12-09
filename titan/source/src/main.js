@@ -293,6 +293,8 @@ if (SHOT) {
   POSES.push([x, gy0 + 7, z, 18, gy0 + 5, 35]);
   const lx = 54, lz = 20, ly = Wd.gy(lx, lz);
   POSES.push([49, Wd.gy(49, 27) + 6.5, 27, lx, ly + 1.2, lz]);
+  const rx = -22, rz = -92, ry = Wd.gy(rx, rz);
+  POSES.push([rx + 4.5, ry + 1.5, rz + 2.5, rx, ry + 0.7, rz]);
 }
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 

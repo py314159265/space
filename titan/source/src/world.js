@@ -272,14 +272,14 @@ function makeWorld(D, T, flyPts, POSES) {
     if (sc > 1.1) for (let j = 0; j < 7; j++) solid(rnd() * 4 | 0, x + rr(-1.6, 1.6) * sc, min(y, -2 - sc) + rr(-1.4, 1) * sc, z + rr(-1.6, 1.6) * sc, rr(0.1, 0.35), qRand(), 1, sd, 1, bob);
   }
   rseed(9);
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 700; i++) {
     const k = pickV(); if (T.wn[k + 1] < 0.7 || hypot(T.wp[k], T.wp[k + 2]) > 170 || nearFly(T.wp[k], T.wp[k + 1], T.wp[k + 2], 6)) continue;
     const sc = rr(0.25, 1.3) * (rnd() < 0.1 ? 2 : 1);
     solid(rnd() * 4 | 0, T.wp[k], T.wp[k + 1] + sc * 0.2, T.wp[k + 2], sc, qRand(), 1, rnd(), 1, 0);
   }
 
   rseed(10);
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 12000; i++) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2], ny = T.wn[k + 1];
     if (hypot(x, z) > 172 || y > -3 || (ny > 0.8 && rnd() < 0.6) || nearFly(x, y, z, 3.5)) continue;
     const sc = (0.35 + 2.1 * pow(rnd(), 2.6)) * (ny > 0.8 ? 0.5 : 1), q = qRand();
@@ -296,6 +296,16 @@ function makeWorld(D, T, flyPts, POSES) {
   const gy = (x, z) => { const f = floorsAt(x, z); return f.length ? f[0] : -45; };
   solid(10, -16, gy(-16, 4) - 0.5, 4, 1, qMul(qAxis(0, 1, 0, 1.2), qMul(qAxis(0, 0, 1, 0.16), qAxis(1, 0, 0, -0.3))), 2, 0.3, 1, 0);          // alien landmark on the ice shore, cliff beyond it
   solid(11, 54, gy(54, 20) + 2.1, 20, 1.55, qMul(qAxis(0, 1, 0, 2.2), qAxis(1, 0, 0, 0.28)), 3, 0.5, 1, 0); // crashed probe resting on its shield
+  // a small mixed cluster so the glowing minority has neighbours of the other two stones
+  {
+    const rx = -22, rz = -92, ry = gy(rx, rz);
+    const seeds = [0.122, 0.05, 0.265, 0.4, 0.6, 0.77];
+    const scales = [1.5, 0.55, 0.9, 0.4, 1.15, 0.7];
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU + 0.4, rad = 0.35 + (i % 3) * 0.55;
+      solid(i % 4, rx + cos(a) * rad, ry + scales[i] * 0.2, rz + sin(a) * rad, scales[i], qRand(), 1, seeds[i], 1, 0);
+    }
+  }
   // barrel sponges in front of viewpoint 4, small sponges around the fluke base
   rseed(12);
   for (const b of [[7, 3.2, 1.3, 4], [8.4, 4.6, 1.0, 6], [9.6, 2.6, 1.5, 4], [11, 5, 1.1, 5], [8, -3.6, 1.2, 4], [12.5, 2, 1.2, 6], [9, 3.9, 0.8, 4]]) { const p = rel(3, b[0], b[1]), c = POSES[3]; let ux = (c[0] - p[0]) * 0.07, uz = (c[2] - p[1]) * 0.07; const l = hypot(ux, 1, uz); solid(b[3], p[0], gy(p[0], p[1]) - 0.1, p[1], b[2], qFromY(ux / l, 1 / l, uz / l), 4, rnd(), 1, 0); }
