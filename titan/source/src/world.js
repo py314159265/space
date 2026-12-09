@@ -227,37 +227,52 @@ function makeWorld(D, T, flyPts, POSES) {
     else if (u < m * 0.9 + 0.5 * max(zp, hot(x, z)) * sstep(0.42, 0.6, fbm(x * 0.09, 9, z * 0.09, 2))) for (let j = 0; j < 3; j++) leaf(small, x + rr(-0.1, 0.1), y - 0.05, z + rr(-0.1, 0.1), rr(0.25, 0.7), rnd() * TAU, rr(0.1, 0.8), rr(0.05, 0.1), 0, 7, rnd(), rnd(), rr(0.3, 0.8));
   }
 
-  // --- sponges and coral (clustered on rock)
+  // --- rocks where the barrel-sponge gardens used to be.
+  // The lathe cups (meshes 4-6) and tube sponges (mesh 9) read as rings and donuts,
+  // so those slots are irregular boulders now and almost everything here is mat 1.
   const spots = [];
   const ZS = [[-58, 8, 30, 1], [0, 0, 30, 0.7], [6, 84, 36, 0.9], [4, -88, 22, 0.6], [44, 20, 24, 0.5]];
   const zw = (x, z) => { let h = 0.45; for (const p of ZS) h = max(h, p[3] * sstep(p[2], p[2] * 0.4, hypot(x - p[0], z - p[1]))); return h; };
+  const rock = (x, y, z, sc, sd) => solid(rnd() * 6 | 0, x, y - sc * rr(0.22, 0.48), z, sc, qRand(), 1, sd, 1, 0);
   rseed(6);
-  for (let i = 0; i < 13000; i++) {
+  for (let i = 0; i < 9000; i++) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
-    if (hypot(x, z) > 170 || y > -8 || T.wn[k + 1] < -0.15 || rnd() > zw(x, z) || nearFly(x, y, z, 3)) continue;
-    const n0 = [T.wn[k], T.wn[k + 1], T.wn[k + 2]], [t1, t2] = tangent(n0), coral = T.wn[k + 1] > 0.85 || rnd() < 0.35, cnt = coral ? 2 + rnd() * 5 | 0 : 3 + rnd() * 9 | 0, sd = rnd();
+    if (hypot(x, z) > 170 || y > -8 || T.wn[k + 1] < -0.15 || rnd() > zw(x, z) * 0.55 || nearFly(x, y, z, 3)) continue;
+    const n0 = [T.wn[k], T.wn[k + 1], T.wn[k + 2]], [t1, t2] = tangent(n0);
+    // a few branching coral remain as life; never the hollow tube cluster
+    if (rnd() < 0.07) {
+      const cnt = 1 + (rnd() * 2 | 0);
+      for (let j = 0; j < cnt; j++) {
+        const a = rr(-0.6, 0.6), b = rr(-0.6, 0.6);
+        const s = snap(x + t1[0] * a + t2[0] * b, y + t1[1] * a + t2[1] * b, z + t1[2] * a + t2[2] * b, n0);
+        if (!s) continue;
+        let ux = s[3], uy = s[4] + 0.9, uz = s[5]; const l = hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
+        const sc = rr(0.45, 1.2);
+        solid(7 + (rnd() * 2 | 0), s[0] - ux * 0.1 * sc, s[1] - uy * 0.1 * sc, s[2] - uz * 0.1 * sc, sc, qMul(qFromY(ux, uy, uz), qAxis(0, 1, 0, rnd() * TAU)), 5, rnd(), 1, 0);
+      }
+      continue;
+    }
+    const cnt = 1 + (rnd() * 4 | 0), spread = 0.4 + cnt * 0.35;
     for (let j = 0; j < cnt; j++) {
-      const a = rr(-1, 1) * (0.5 + cnt * 0.13), b = rr(-1, 1) * (0.5 + cnt * 0.13);
+      const a = rr(-1, 1) * spread, b = rr(-1, 1) * spread;
       const s = snap(x + t1[0] * a + t2[0] * b, y + t1[1] * a + t2[1] * b, z + t1[2] * a + t2[2] * b, n0);
       if (!s) continue;
-      let ux = s[3], uy = s[4] + (coral ? 0.9 : 1.1), uz = s[5]; const l = hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
-      const q = qMul(qFromY(ux, uy, uz), qAxis(0, 1, 0, rnd() * TAU)), sc = coral ? rr(0.5, 1.5) : rr(0.35, 0.9) * (rnd() < 0.1 ? 1.6 : 1);
-      solid(coral ? 7 + (rnd() * 3 | 0) : 4 + (rnd() * 3 | 0), s[0] - ux * 0.12 * sc, s[1] - uy * 0.12 * sc, s[2] - uz * 0.12 * sc, sc, q, coral ? 5 : 4, fract(sd + rr(-0.03, 0.03)), 1, 0);
+      const sc = rr(0.22, 0.95) * (rnd() < 0.08 ? rr(1.6, 2.6) : 1);
+      rock(s[0], s[1], s[2], sc, rnd());
     }
-    if (!coral && rnd() < 0.3) spots.push([x + n0[0], y + n0[1] + 0.5, z + n0[2]]);
+    if (rnd() < 0.25) spots.push([x + n0[0], y + n0[1] + 0.5, z + n0[2]]);
   }
 
-  // dense sponge / coral gardens: x, z, radius, count
+  // clusters, not carpets: the old gardens held hundreds of cups each
   rseed(7);
-  for (const g of [[-68, -6, 9, 260], [-66, 6, 7, 160], [16, 72, 7, 200], [-6, 74, 6, 120], [-13, -2, 6, 80], [8, -88, 8, 160], [44, 12, 7, 120], [-62, 22, 6, 140], [-47, 40, 6, 140], [-30, 47, 6, 120], [-12, 48, 5, 100], [14, 28, 6, 140], [28, 45, 6, 120], [-36, -76, 6, 130], [-49, -58, 6, 130], [-58, -38, 6, 120]]) {
+  for (const g of [[-68, -6, 9, 28], [-66, 6, 7, 18], [16, 72, 7, 22], [-6, 74, 6, 14], [-13, -2, 6, 10], [8, -88, 8, 18], [44, 12, 7, 16], [-62, 22, 6, 16], [-47, 40, 6, 14], [-30, 47, 6, 12], [-12, 48, 5, 12], [14, 28, 6, 16], [28, 45, 6, 14], [-36, -76, 6, 16], [-49, -58, 6, 14], [-58, -38, 6, 14]]) {
     let made = 0;
     for (let i = 0; i < 400000 && made < g[3]; i++) {
       const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
       if (hypot(x - g[0], z - g[1]) > g[2] || y > -14 || T.wn[k + 1] < -0.1 || nearFly(x, y, z, 2.2)) continue;
       made++;
-      const coral = T.wn[k + 1] > 0.85 || rnd() < 0.3, nx = T.wn[k], ny = T.wn[k + 1] + (coral ? 0.9 : 1.1), nz = T.wn[k + 2], l = hypot(nx, ny, nz);
-      const sc = coral ? rr(0.5, 1.4) : rr(0.35, 0.9) * (rnd() < 0.15 ? 1.7 : 1);
-      solid(coral ? 7 + (rnd() * 3 | 0) : 4 + (rnd() * 3 | 0), x - nx / l * 0.1 * sc, y - ny / l * 0.1 * sc, z - nz / l * 0.1 * sc, sc, qMul(qFromY(nx / l, ny / l, nz / l), qAxis(0, 1, 0, rnd() * TAU)), coral ? 5 : 4, rnd(), 1, 0);
+      const sc = rr(0.28, 1.35) * (rnd() < 0.12 ? rr(1.5, 2.4) : 1);
+      rock(x, y, z, sc, rnd());
     }
   }
   // --- rocks: floating boulder clusters + scattered ground rocks
@@ -301,15 +316,35 @@ function makeWorld(D, T, flyPts, POSES) {
     const rx = -22, rz = -92, ry = gy(rx, rz);
     const seeds = [0.122, 0.05, 0.265, 0.4, 0.6, 0.77];
     const scales = [1.5, 0.55, 0.9, 0.4, 1.15, 0.7];
+    rseed(15);
     for (let i = 0; i < 6; i++) {
-      const a = i / 6 * TAU + 0.4, rad = 0.35 + (i % 3) * 0.55;
-      solid(i % 4, rx + cos(a) * rad, ry + scales[i] * 0.2, rz + sin(a) * rad, scales[i], qRand(), 1, seeds[i], 1, 0);
+      const a = rnd() * TAU, rad = rr(0.15, 2.4);
+      solid(i % 6, rx + cos(a) * rad, ry - scales[i] * rr(0.05, 0.35), rz + sin(a) * rad, scales[i], qRand(), 1, seeds[i], 1, 0);
     }
   }
-  // barrel sponges in front of viewpoint 4, small sponges around the fluke base
+  // tumbled boulders in front of viewpoint 4, where the barrel sponges stood
   rseed(12);
-  for (const b of [[7, 3.2, 1.3, 4], [8.4, 4.6, 1.0, 6], [9.6, 2.6, 1.5, 4], [11, 5, 1.1, 5], [8, -3.6, 1.2, 4], [12.5, 2, 1.2, 6], [9, 3.9, 0.8, 4]]) { const p = rel(3, b[0], b[1]), c = POSES[3]; let ux = (c[0] - p[0]) * 0.07, uz = (c[2] - p[1]) * 0.07; const l = hypot(ux, 1, uz); solid(b[3], p[0], gy(p[0], p[1]) - 0.1, p[1], b[2], qFromY(ux / l, 1 / l, uz / l), 4, rnd(), 1, 0); }
-  for (let i = 0; i < 9; i++) { const a = rnd() * TAU; const x = -5 + cos(a) * rr(1.2, 2.6), z = -4 + sin(a) * rr(1.5, 4); solid(6, x, gy(x, z) + 0.05, z, rr(0.4, 0.9), qAxis(0, 1, 0, rnd() * 6), 4, rnd(), 1, 0); }
+  for (let i = 0; i < 9; i++) {
+    const p = rel(3, rr(4.5, 15), rr(-6.5, 6.5)), sc = rr(0.35, 1.65);
+    solid(i % 6, p[0], gy(p[0], p[1]) - sc * rr(0.2, 0.45), p[1], sc, qRand(), 1, rnd(), 1, 0);
+  }
+  // a loose pebble scatter, not a ring, around the old fluke base
+  for (let i = 0; i < 8; i++) {
+    const x = -5 + rr(-3.4, 3.4), z = -4 + rr(-3.8, 3.8), sc = rr(0.22, 0.85);
+    solid(rnd() * 6 | 0, x, gy(x, z) - sc * 0.3, z, sc, qRand(), 1, rnd(), 1, 0);
+  }
+  // scatter trails: a short walk of stones, each step jogged off the last heading
+  rseed(71);
+  for (let t = 0; t < 16; t++) {
+    let x = rr(-145, 145), z = rr(-145, 145), ang = rnd() * TAU;
+    const n = 4 + (rnd() * 7 | 0);
+    for (let i = 0; i < n; i++) {
+      x += cos(ang) * rr(1.4, 3.6); z += sin(ang) * rr(1.4, 3.6); ang += rr(-0.55, 0.55);
+      if (hypot(x, z) > 165) break;
+      const sc = rr(0.12, 0.62) * (i === 0 && rnd() < 0.4 ? 2.2 : 1);
+      solid(rnd() * 6 | 0, x, gy(x, z) - sc * rr(0.2, 0.4), z, sc, qRand(), 1, rnd(), 1, 0);
+    }
+  }
 
   // --- bubbles
   const VENTS = [[4, -44, -3], [4.5, -44, -3.5], [-1, -44, 2], [2, -44, -1], [5.5, -44, -7], [3, -44, -9], [6, -44, -90], [8, -44, -84], [4, -44, -93], [-9, -44, 3], [5, -35, -86], [9, -37, -92], [40, -44, 20], [-56, -44, 12], [10, -44, 80], [-2, -44, 30], [0, -44, -30], [12, -44, 2], [6, -44, -2], [46, -44, 30], [-20, -44, -103], [-52, -44, -12], [4, -44, 70], [9, -44, -74], [4, -44, -78], [14, -44, 26], [26, -44, 40], [-45, -44, -64], [-55, -44, -40], [-58, -44, 22], [-40, -44, 40], [-14, -44, 45], [-1, -44, -9], [-7, -44, -6]];
@@ -392,13 +427,24 @@ function makeWorld(D, T, flyPts, POSES) {
 const fract = (x) => x - floor(x);
 
 // ---------------------------------------------------------------- procedural meshes
-function meshChunk(sd, sub = 2, det = sub > 2) {
+function meshChunk(sd, sub = 2, det = sub > 2, style = 0) {
   if (LV > 1 && sub > 1) sub--; // Low: a quarter of the triangles
   rseed(100 + sd);
-  const pl = []; for (let i = 0; i < 4; i++) { const q = qRand(); pl.push([q[0], q[1], q[2], rr(0.8, 0.98)]); const l = hypot(q[0], q[1], q[2]) || 1; pl[i][0] /= l; pl[i][1] /= l; pl[i][2] /= l; }
+  // 0 lumpy boulder, 1 flat slab, 2 elongated cobble, 3 angular fracture
+  const npl = style === 3 ? 7 : 4;
+  const pl = [];
+  for (let i = 0; i < npl; i++) {
+    const q = qRand(); pl.push([q[0], q[1], q[2], rr(style === 3 ? 0.48 : 0.72, style === 3 ? 0.82 : 0.98)]);
+    const l = hypot(q[0], q[1], q[2]) || 1; pl[i][0] /= l; pl[i][1] /= l; pl[i][2] /= l;
+  }
+  const sx = style === 2 ? 1.75 : style === 1 ? 1.4 : 1;
+  const sy = style === 1 ? 0.28 : style === 2 ? 0.62 : 0.74;
+  const sz = style === 2 ? 0.7 : style === 1 ? 1.05 : 1;
+  const amp = style === 3 ? 0.28 : 0.95;
+  const ox = (fbm(sd, 1.7, 0.3, 2) - 0.5) * 0.45, oy = (fbm(sd + 2, 0.4, 1.1, 2) - 0.5) * 0.2, oz = (fbm(0.2, sd, 2.4, 2) - 0.5) * 0.45;
   return icosphere(sub, (x, y, z) => {
-    let r = 1 + (fbm(x * 1.6 + sd, y * 1.6, z * 1.6, 2) - 0.5) * 0.9 + (det ? (fbm(x * 4 + sd, y * 4, z * 4, 2) - 0.5) * 0.25 : 0);
-    let px = x * r, py = y * r * 0.8, pz = z * r;
+    let r = 1 + (fbm(x * 1.6 + sd, y * 1.6, z * 1.6, 2) - 0.5) * amp + (det ? (fbm(x * 4 + sd, y * 4, z * 4, 2) - 0.5) * 0.22 : 0);
+    let px = x * r * sx + ox, py = y * r * sy + oy, pz = z * r * sz + oz;
     for (const p of pl) { const d = px * p[0] + py * p[1] + pz * p[2] - p[3]; if (d > 0) { px -= p[0] * d; py -= p[1] * d; pz -= p[2] * d; } }
     return [px, py, pz];
   });

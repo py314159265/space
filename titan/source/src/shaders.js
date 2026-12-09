@@ -297,9 +297,12 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   var o: VO;
   var sc = i.a.w;
   if (i.c.x < 1.5 && i.c.z > 1.5 && g.res.x > 0.) { sc *= 1. - ss(i.c.z * .7, i.c.z, distance(i.a.xyz, g.cam.xyz) / g.mis.z); }
-  var w = i.a.xyz + qrot(i.b, i.p * sc);
+  // per-boulder stretch so repeated meshes don't read as the same stone. mat 1 only: the lander stays rigid.
+  var nu = vec3f(1.);
+  if (i.c.x > .5 && i.c.x < 1.5) { let sd = i.c.y; nu = vec3f(.52 + hs(sd) * 1.05, .3 + hs(sd + 2.17) * 1.25, .48 + hs(sd + 4.9) * 1.1); }
+  var w = i.a.xyz + qrot(i.b, i.p * sc * nu);
   w.y += sin(g.cam.w * .3 + i.c.y * 40.) * i.c.w;
-  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = qrot(i.b, i.n.xyz); o.op = i.p * i.a.w + i.c.y * 37.; o.on = i.n.xyz;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = qrot(i.b, normalize(i.n.xyz / nu)); o.op = i.p * i.a.w * nu + i.c.y * 37.; o.on = i.n.xyz;
   o.m = i.c; o.q = i.b; o.ao = i.n.w;
   return o;
 }
