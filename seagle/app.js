@@ -51,7 +51,7 @@
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
   let edgesReady = false;
-  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other"];
+  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel"];
   let lastMineAt = 0;
 
   function resize() {
@@ -795,26 +795,35 @@
       ctx.lineTo(p.sx, p.sy);
     }
     if (sheet) ctx.fill();
+    ctx.save();
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    for (let layer = 0; layer < 3; layer++) {
-      const inset = (layer - 1) * 0.045;
-      for (let i = 0; i < 28; i++) {
-        const z0 = 0.3 + i * 0.5;
-        const z1 = z0 + 0.5;
-        const p0 = proj(shoreAt(z0) + inset, 0, z0);
-        const p1 = proj(shoreAt(z1) + inset, 0, z1);
-        if (p0.sy < horizonY + 4 || p1.sy < horizonY + 4) continue;
-        const depth = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / 18);
-        const s0 = FOCAL / (FOCAL + z0);
-        ctx.beginPath();
-        ctx.moveTo(p0.sx, p0.sy);
-        ctx.lineTo(p1.sx, p1.sy);
-        ctx.strokeStyle = `rgba(255,255,255,${(layer === 1 ? 0.28 : 0.14) * depth})`;
-        ctx.lineWidth = (layer === 1 ? 2.2 : 5) * (0.35 + s0 * 2.4);
-        ctx.stroke();
-      }
+    for (let i = 0; i < 16; i++) {
+      const z0 = 0.7 + i * 0.72;
+      const gate = Math.sin(z0 * 8.6 + 0.4) * 0.5 + 0.5;
+      if (gate < 0.42) continue;
+      const z1 = z0 + 0.14 + gate * 0.16;
+      const drift = Math.sin(time * 1.2 + z0 * 2.6) * 0.025;
+      const p0 = proj(shoreAt(z0) + drift, 0, z0);
+      const p1 = proj(shoreAt(z1) + drift * 0.4, 0, z1);
+      if (p0.sy < horizonY + 10 || p1.sy < horizonY + 10) continue;
+      const towardCam = Math.min(1, Math.max(0, (z0 - 0.6) / 3.4));
+      const fromHorizon = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / 36);
+      const alpha = 0.028 * gate * (0.2 + 0.8 * towardCam) * fromHorizon;
+      if (alpha < 0.01) continue;
+      const s0 = FOCAL / (FOCAL + z0);
+      const wide = (7 + s0 * 18) * (0.6 + gate * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(p0.sx, p0.sy);
+      ctx.lineTo(p1.sx, p1.sy);
+      ctx.strokeStyle = `rgba(236, 246, 242, ${alpha * 0.45})`;
+      ctx.lineWidth = wide * 2.1;
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = wide * 0.55;
+      ctx.stroke();
     }
+    ctx.restore();
     return true;
   }
   function drawFarOcean(horizonY) {
@@ -834,7 +843,8 @@
         if (p0.sy < horizonY + 4 || p1.sy < horizonY + 4) continue;
         if (p0.sx > w + 8 || p1.sx < -8) continue;
         const depth = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / (h * 0.14));
-        const alpha = (0.14 + 0.42 * travel) * depth;
+        const offshore = Math.min(1, Math.max(0, (z0 - 2.6) / 3.2));
+        const alpha = (0.14 + 0.42 * travel) * depth * offshore;
         if (alpha < 0.03) continue;
         ctx.beginPath();
         ctx.moveTo(p0.sx, p0.sy);
@@ -847,7 +857,7 @@
     for (let i = 0; i < 16; i++) {
       const seed = i * 1.618;
       const travel = (time * (0.18 + (i % 5) * 0.035) + seed) % 1;
-      const z = 15 - travel * 12.4;
+      const z = 14.2 - travel * 10.2;
       const off = 0.4 + ((i * 37) % 100) / 100 * 2.15;
       const p = proj(shoreAt(z) - off, 0, z);
       if (p.sy < horizonY + 6 || p.sx < -6 || p.sx > w) continue;
@@ -1374,70 +1384,6 @@
     ctx.stroke();
   }
 
-  function drawTowel(e) {
-    const a = proj(e.x - 0.28, 0.02, e.z + 0.15);
-    const b = proj(e.x + 0.28, 0.02, e.z - 0.15);
-    ctx.fillStyle = e.hue % 2 ? "#ef6f4d" : "#2a9d8f";
-    ctx.beginPath();
-    ctx.moveTo(a.sx, a.sy);
-    ctx.lineTo(b.sx, a.sy - 8);
-    ctx.lineTo(b.sx, b.sy);
-    ctx.lineTo(a.sx, b.sy + 6);
-    ctx.fill();
-    ctx.strokeStyle = e.hue % 2 ? "rgba(255, 214, 176, 0.9)" : "rgba(168, 222, 206, 0.9)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo((a.sx + b.sx) / 2, a.sy);
-    ctx.lineTo((a.sx + b.sx) / 2, b.sy);
-    ctx.stroke();
-  }
-
-  function drawChair(e) {
-    const seat = proj(e.x, 0.28, e.z);
-    const back = proj(e.x, 0.78, e.z);
-    const sc = unit(seat.s);
-    drawShadow(e.x, e.z, sc * 0.05);
-    ctx.strokeStyle = "#8d6a45";
-    ctx.lineWidth = Math.max(2, sc * 0.055);
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(seat.sx - sc * 0.34, seat.sy);
-    ctx.lineTo(seat.sx + sc * 0.2, back.sy);
-    ctx.moveTo(seat.sx + sc * 0.34, seat.sy);
-    ctx.lineTo(seat.sx - sc * 0.2, back.sy);
-    ctx.moveTo(seat.sx - sc * 0.36, seat.sy);
-    ctx.lineTo(seat.sx - sc * 0.3, seat.sy + sc * 0.16);
-    ctx.moveTo(seat.sx + sc * 0.36, seat.sy);
-    ctx.lineTo(seat.sx + sc * 0.3, seat.sy + sc * 0.16);
-    ctx.stroke();
-    const cloth = e.hue % 2 ? "#e07a4a" : "#1f8a7e";
-    const clothDeep = e.hue % 2 ? "#c45b38" : "#16685f";
-    ctx.fillStyle = cloth;
-    ctx.beginPath();
-    ctx.moveTo(seat.sx - sc * 0.36, seat.sy - sc * 0.02);
-    ctx.lineTo(seat.sx + sc * 0.36, seat.sy - sc * 0.1);
-    ctx.lineTo(seat.sx + sc * 0.28, seat.sy + sc * 0.12);
-    ctx.lineTo(seat.sx - sc * 0.28, seat.sy + sc * 0.14);
-    ctx.fill();
-    ctx.fillStyle = clothDeep;
-    ctx.beginPath();
-    ctx.moveTo(seat.sx - sc * 0.22, seat.sy - sc * 0.06);
-    ctx.lineTo(seat.sx - sc * 0.16, back.sy);
-    ctx.lineTo(seat.sx + sc * 0.18, back.sy + sc * 0.04);
-    ctx.lineTo(seat.sx + sc * 0.22, seat.sy - sc * 0.02);
-    ctx.fill();
-    ctx.strokeStyle = cloth;
-    ctx.lineWidth = Math.max(1, sc * 0.035);
-    ctx.beginPath();
-    for (let i = 1; i <= 3; i++) {
-      const t = i / 4;
-      const y = (seat.sy - sc * 0.06) + (back.sy - (seat.sy - sc * 0.06)) * t;
-      ctx.moveTo(seat.sx - sc * 0.15, y);
-      ctx.lineTo(seat.sx + sc * 0.15, y + sc * 0.02);
-    }
-    ctx.stroke();
-  }
-
   function drawUmbrella(e) {
     const foot = proj(e.x, 0, e.z);
     const cap = proj(e.x, 1.35, e.z);
@@ -1662,7 +1608,12 @@
     const dh = unit(p.s) * opt.h;
     const dw = dh * (img.naturalWidth / img.naturalHeight);
     const foot = proj(e.x + bobX, 0, e.z);
-    if (opt.shadow) {
+    if (opt.contact) {
+      ctx.fillStyle = "rgba(40, 28, 16, 0.1)";
+      ctx.beginPath();
+      ctx.ellipse(foot.sx, foot.sy - dh * 0.42, dw * 0.4, Math.max(2, dh * 0.2), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (opt.shadow) {
       ctx.fillStyle = "rgba(40, 28, 16, 0.26)";
       ctx.beginPath();
       ctx.ellipse(foot.sx, foot.sy, dw * 0.36, Math.max(3, dh * 0.065), 0, 0, Math.PI * 2);
@@ -1694,6 +1645,7 @@
     }
     if ((e.kind === "ball" || e.kind === "frisbee") && drawCutout(e, "beach-ball", { h: 0.7, air: 1.55, spin: time * 0.6 + e.zAbs })) return;
     if (e.kind === "flag" && drawCutout(e, "flag", { h: 1.5, shadow: true })) return;
+    if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true })) return;
     if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: 1.85, shadow: true })) return;
     if (e.kind === "gull" && drawCutout(e, "gull-other", { h: 0.7, air: 1.5, bobX: Math.sin(time * 0.8 + e.zAbs) * 0.08, bobY: Math.sin(time * 1.5 + e.zAbs) * 0.08 })) return;
     if (e.kind === "crab") drawCrab(e);
@@ -1701,8 +1653,7 @@
     else if (e.kind === "golden") drawGolden(e);
     else if (e.kind === "castle") drawCastle(e);
     else if (e.kind === "bucket") drawBucket(e);
-    else if (e.kind === "towel" || e.kind === "deco-towel") drawTowel(e);
-    else if (e.kind === "chair") drawChair(e);
+    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: 1.05, shadow: true })) return;
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);
