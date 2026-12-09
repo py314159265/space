@@ -1,0 +1,14 @@
+{
+  "name": "abyssal-garden",
+  "private": true,
+  "description": "Kraken Mare, a modified derivative of Abyssal Garden by Maksymilian Dendura (MIT), bundled into one HTML file",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:readable": "node build.mjs --readable",
+    "build:dev": "node build.mjs --dev"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
