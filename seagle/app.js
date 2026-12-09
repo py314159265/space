@@ -41,6 +41,11 @@
   };
   const art = {};
   let wingClock = 0;
+  let shoreEdge = null;
+  let wetGloss = null;
+  let horizonSea = "rgb(168, 174, 172)";
+  let horizonSand = "rgb(214, 198, 176)";
+  let edgesReady = false;
   const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean"];
 
   function resize() {
@@ -475,15 +480,71 @@
     const scale = Math.max(w / iw, h / ih);
     const dw = iw * scale;
     const dh = ih * scale;
-    const photoHorizon = 0.4;
+    const photoHorizon = 0.386;
     let dy = h * 0.33 - photoHorizon * dh;
     if (dy > 0) dy = 0;
     if (dy + dh < h) dy = h - dh;
     ctx.drawImage(img, (w - dw) / 2, dy, dw, dh);
     return true;
   }
+  function smooth01(t) {
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return t * t * (3 - 2 * t);
+  }
+  function buildShoreEdges() {
+    if (edgesReady || !ready("tex-ocean") || !ready("tex-wetsand") || !ready("backdrop")) return;
+    edgesReady = true;
+    const probe = document.createElement("canvas");
+    probe.width = 1;
+    probe.height = 1;
+    const g = probe.getContext("2d", { willReadFrequently: true });
+    const photo = art.backdrop;
+    const hy = Math.round(photo.naturalHeight * 0.386);
+    g.drawImage(photo, Math.round(photo.naturalWidth * 0.14), hy + 6, 10, 10, 0, 0, 1, 1);
+    let px = g.getImageData(0, 0, 1, 1).data;
+    horizonSea = `rgb(${px[0]},${px[1]},${px[2]})`;
+    g.drawImage(photo, Math.round(photo.naturalWidth * 0.7), hy + 36, 10, 10, 0, 0, 1, 1);
+    px = g.getImageData(0, 0, 1, 1).data;
+    horizonSand = `rgb(${px[0]},${px[1]},${px[2]})`;
+
+    const src = document.createElement("canvas");
+    src.width = 256;
+    src.height = 96;
+    const sg = src.getContext("2d");
+    sg.drawImage(art["tex-ocean"], 0, 0, 256, 96);
+    sg.globalCompositeOperation = "destination-in";
+    const mask = sg.createLinearGradient(0, 0, 256, 0);
+    mask.addColorStop(0, "rgba(0,0,0,1)");
+    mask.addColorStop(0.2, "rgba(0,0,0,0.72)");
+    mask.addColorStop(0.55, "rgba(0,0,0,0.22)");
+    mask.addColorStop(1, "rgba(0,0,0,0)");
+    sg.fillStyle = mask;
+    sg.fillRect(0, 0, 256, 96);
+    shoreEdge = document.createElement("canvas");
+    shoreEdge.width = 256;
+    shoreEdge.height = 96;
+    const bg = shoreEdge.getContext("2d");
+    bg.filter = "blur(22px)";
+    bg.drawImage(src, 0, 0);
+
+    wetGloss = document.createElement("canvas");
+    wetGloss.width = 16;
+    wetGloss.height = 64;
+    const wg = wetGloss.getContext("2d");
+    const gloss = wg.createLinearGradient(0, 0, 16, 0);
+    gloss.addColorStop(0, "rgba(255,255,255,0.38)");
+    gloss.addColorStop(0.35, "rgba(236, 228, 210, 0.2)");
+    gloss.addColorStop(1, "rgba(255,255,255,0)");
+    wg.fillStyle = gloss;
+    wg.fillRect(0, 0, 16, 64);
+  }
+  function washAmount(phase) {
+    const u = ((time / 4.2) + phase) % 1;
+    return Math.sin(u * Math.PI);
+  }
   function drawPhotoGround() {
     if (!ready("tex-sand") || !ready("tex-wetsand") || !ready("tex-ocean")) return false;
+    buildShoreEdges();
     const sand = art["tex-sand"];
     const wet = art["tex-wetsand"];
     const ocean = art["tex-ocean"];
@@ -491,46 +552,95 @@
     const drop = h * 0.86;
     const step = 4;
     const spread = Math.min(w * 0.48, h * 0.52);
+    const shore = -1.28;
+    const band = 1.45;
     for (let y = horizonY; y < h; y += step) {
       const u = (y + step * 0.5 - horizonY) / drop;
-      if (u < 0.035) continue;
+      if (u < 0.04) continue;
       const z = FOCAL * (1 / u - 1);
       const s = FOCAL / (FOCAL + z);
       const mid = w / 2;
-      const oceanX = mid + -1.55 * s * spread;
-      const wetX = mid + -0.72 * s * spread;
-      const sandX = mid + 7 * s * spread;
+      const xSea = mid + (shore - band) * s * spread;
+      const xFeather = mid + (shore + band) * s * spread;
+      const xWet = mid + (shore + band + 0.7) * s * spread;
+      const xDry = mid + 7.2 * s * spread;
       const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
-      const fade = Math.min(1, (y - horizonY) / (h * 0.2));
-      ctx.globalAlpha = fade;
-      if (oceanX > 0) ctx.drawImage(ocean, 0, srcY, 512, 4, 0, y, oceanX, step + 1);
-      if (wetX > oceanX) ctx.drawImage(wet, 0, srcY, 512, 4, oceanX, y, wetX - oceanX, step + 1);
-      if (sandX > wetX) ctx.drawImage(sand, 0, srcY, 512, 4, wetX, y, sandX - wetX, step + 1);
+      const seaFade = smooth01((y - horizonY) / (h * 0.36));
+      const sandFade = smooth01((y - horizonY) / (h * 0.32));
+      if (xSea > 1 && seaFade > 0.02) {
+        ctx.globalAlpha = seaFade;
+        ctx.drawImage(ocean, 0, srcY, 512, 4, 0, y, xSea, step + 1);
+        ctx.globalAlpha = seaFade * (1 - seaFade) * 1.15;
+        ctx.fillStyle = horizonSea;
+        ctx.fillRect(0, y, xSea, step + 1);
+      }
+      if (shoreEdge && xFeather > xSea + 1) {
+        ctx.globalAlpha = Math.max(seaFade, sandFade * 0.85);
+        const edgeY = Math.min(80, (srcY * 0.15) | 0);
+        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, xSea, y, xFeather - xSea, step + 1);
+      }
+      if (xWet > xFeather + 1 && sandFade > 0.02) {
+        ctx.globalAlpha = sandFade;
+        ctx.drawImage(wet, 0, srcY, 512, 4, xFeather, y, xWet - xFeather, step + 1);
+        if (wetGloss) {
+          ctx.globalAlpha = sandFade * 0.8;
+          ctx.drawImage(wetGloss, 0, 0, 16, 64, xFeather, y, xWet - xFeather, step + 1);
+        }
+      }
+      if (xDry > xWet && sandFade > 0.02) {
+        ctx.globalAlpha = sandFade;
+        ctx.drawImage(sand, 0, srcY, 512, 4, xWet, y, xDry - xWet, step + 1);
+        ctx.globalAlpha = sandFade * (1 - sandFade) * 1.05;
+        ctx.fillStyle = horizonSand;
+        ctx.fillRect(xWet, y, xDry - xWet, step + 1);
+      }
     }
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = "rgba(255,255,255,0.72)";
-    ctx.lineWidth = 2;
+    for (let layer = 0; layer < 3; layer++) {
+      const reach = 0.12 + washAmount(layer * 0.31) * (0.55 + layer * 0.12);
+      ctx.beginPath();
+      let moved = false;
+      for (let i = 0; i < 22; i++) {
+        const z = 0.55 + i * 0.7;
+        const wobble = Math.sin(time * 1.6 + z * 1.3 + layer) * 0.03;
+        const p = proj(shore + 0.05 + reach + wobble, 0, z);
+        if (p.sy < horizonY + 6) continue;
+        if (!moved) { ctx.moveTo(p.sx, p.sy); moved = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.strokeStyle = `rgba(255,255,255,${0.1 + layer * 0.05})`;
+      ctx.lineWidth = layer === 0 ? 5 : 2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(210, 230, 228, 0.1)";
     ctx.beginPath();
-    let moved = false;
-    for (let i = 0; i < 16; i++) {
-      const z = 0.45 + i * 0.85;
-      const wobble = Math.sin(time * 2.4 + z * 1.5) * 0.045;
-      const p = proj(-1.55 + wobble, 0, z);
-      if (p.sy < horizonY) continue;
-      if (!moved) { ctx.moveTo(p.sx, p.sy); moved = true; }
+    let sheet = false;
+    const sheetReach = 0.2 + washAmount(0.15) * 0.7;
+    for (let i = 0; i < 18; i++) {
+      const z = 0.7 + i * 0.85;
+      const p = proj(shore + sheetReach, 0, z);
+      if (p.sy < horizonY + 8) continue;
+      if (!sheet) { ctx.moveTo(p.sx, p.sy); sheet = true; }
       else ctx.lineTo(p.sx, p.sy);
     }
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(90, 60, 30, 0.22)";
+    for (let i = 17; i >= 0; i--) {
+      const z = 0.7 + i * 0.85;
+      const p = proj(shore - 0.15, 0, z);
+      if (p.sy < horizonY + 8) continue;
+      ctx.lineTo(p.sx, p.sy);
+    }
+    if (sheet) ctx.fill();
+    ctx.strokeStyle = "rgba(90, 60, 30, 0.16)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (const laneX of [-0.5, 0.5]) {
       let laneMoved = false;
-      for (let i = 0; i < 10; i++) {
-        const z = 0.6 + i * 1.3;
+      for (let i = 0; i < 8; i++) {
+        const z = 0.8 + i * 1.15;
+        if (z > 9) continue;
         const p = proj(laneX, 0, z);
-        if (p.sy < horizonY + 8) continue;
+        if (p.sy < horizonY + h * 0.08) continue;
         if (!laneMoved) { ctx.moveTo(p.sx, p.sy); laneMoved = true; }
         else ctx.lineTo(p.sx, p.sy);
       }
@@ -748,24 +858,25 @@
     if (!img) return false;
     const sand = proj(x, 0, z);
     const bodyP = proj(x, y, z);
-    const span = Math.min(w * 0.74, h * 0.42) * (img === art["gull-dive"] ? 0.62 : 1);
+    const divingSprite = img === art["gull-dive"];
+    const closeness = divingSprite ? Math.max(0, Math.min(1, (CRUISE - y) / (CRUISE - 0.16))) : 0;
+    const span = Math.min(w * 0.74, h * 0.42) * (1 + closeness * 0.22);
     const aspect = img.naturalWidth / img.naturalHeight;
-    const dw = aspect >= 1 ? span : span * 0.72 * aspect;
+    const dw = span;
     const dh = dw / aspect;
     const lift = Math.min(1.2, 1.05 / (0.55 + y * 0.38));
-    const roll = (player.lane - player.x) * 0.35;
+    const roll = divingSprite ? 0 : (player.lane - player.x) * 0.35;
     ctx.save();
     ctx.translate(sand.sx, sand.sy);
     ctx.rotate(roll);
     ctx.fillStyle = "rgba(40, 28, 16, 0.34)";
     ctx.beginPath();
-    ctx.ellipse(0, 0, dw * 0.34 * lift, dh * 0.22 * lift, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, dw * 0.34 * lift, Math.min(dh, dw * 0.28) * 0.22 * lift, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     ctx.save();
-    ctx.translate(bodyP.sx, bodyP.sy);
+    ctx.translate(bodyP.sx, bodyP.sy + closeness * Math.min(42, h * 0.05));
     if (mode === "over") ctx.rotate(player.crashT * 4);
-    else if (img === art["gull-dive"]) ctx.rotate(0.55);
     ctx.drawImage(img, -dw / 2, -dh * 0.48, dw, dh);
     ctx.restore();
     return true;
