@@ -39,6 +39,9 @@
     lane: 0, x: 0, y: CRUISE, vy: 0, diveT: 0, climbT: 0, flap: 0, inv: 0, magnet: 0,
     loot: null, lootT: 0, crashT: 0,
   };
+  const art = {};
+  let wingClock = 0;
+  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean"];
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -345,6 +348,7 @@
 
   function update(dt) {
     time += dt;
+    wingClock += dt;
     if (shake > 0) shake = Math.max(0, shake - dt);
     if (mode === "over") player.crashT += dt;
     if (player.lootT > 0) {
@@ -459,7 +463,84 @@
     ctx.fill();
   }
 
+  function ready(name) {
+    const img = art[name];
+    return img && img.complete && img.naturalWidth > 0;
+  }
+  function drawBackdrop() {
+    if (!ready("backdrop")) return false;
+    const img = art.backdrop;
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const scale = Math.max(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const photoHorizon = 0.4;
+    let dy = h * 0.33 - photoHorizon * dh;
+    if (dy > 0) dy = 0;
+    if (dy + dh < h) dy = h - dh;
+    ctx.drawImage(img, (w - dw) / 2, dy, dw, dh);
+    return true;
+  }
+  function drawPhotoGround() {
+    if (!ready("tex-sand") || !ready("tex-wetsand") || !ready("tex-ocean")) return false;
+    const sand = art["tex-sand"];
+    const wet = art["tex-wetsand"];
+    const ocean = art["tex-ocean"];
+    const horizonY = h * 0.33;
+    const drop = h * 0.86;
+    const step = 4;
+    const spread = Math.min(w * 0.48, h * 0.52);
+    for (let y = horizonY; y < h; y += step) {
+      const u = (y + step * 0.5 - horizonY) / drop;
+      if (u < 0.035) continue;
+      const z = FOCAL * (1 / u - 1);
+      const s = FOCAL / (FOCAL + z);
+      const mid = w / 2;
+      const oceanX = mid + -1.55 * s * spread;
+      const wetX = mid + -0.72 * s * spread;
+      const sandX = mid + 7 * s * spread;
+      const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
+      const srcY = Math.min(508, src | 0);
+      const fade = Math.min(1, (y - horizonY) / (h * 0.2));
+      ctx.globalAlpha = fade;
+      if (oceanX > 0) ctx.drawImage(ocean, 0, srcY, 512, 4, 0, y, oceanX, step + 1);
+      if (wetX > oceanX) ctx.drawImage(wet, 0, srcY, 512, 4, oceanX, y, wetX - oceanX, step + 1);
+      if (sandX > wetX) ctx.drawImage(sand, 0, srcY, 512, 4, wetX, y, sandX - wetX, step + 1);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let moved = false;
+    for (let i = 0; i < 16; i++) {
+      const z = 0.45 + i * 0.85;
+      const wobble = Math.sin(time * 2.4 + z * 1.5) * 0.045;
+      const p = proj(-1.55 + wobble, 0, z);
+      if (p.sy < horizonY) continue;
+      if (!moved) { ctx.moveTo(p.sx, p.sy); moved = true; }
+      else ctx.lineTo(p.sx, p.sy);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(90, 60, 30, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const laneX of [-0.5, 0.5]) {
+      let laneMoved = false;
+      for (let i = 0; i < 10; i++) {
+        const z = 0.6 + i * 1.3;
+        const p = proj(laneX, 0, z);
+        if (p.sy < horizonY + 8) continue;
+        if (!laneMoved) { ctx.moveTo(p.sx, p.sy); laneMoved = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+    }
+    ctx.stroke();
+    return true;
+  }
   function drawGround() {
+    const photo = drawBackdrop();
+    if (photo && drawPhotoGround()) return;
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, "#6eb4dc");
     g.addColorStop(0.28, "#f3d7a4");
@@ -645,7 +726,107 @@
     }
   }
 
+  function gullSprite() {
+    if (!ready("gull-glide")) return null;
+    const glide = art["gull-glide"];
+    if (mode === "over") return art["gull-down"] || glide;
+    const divingNow = (player.diveT > 0 && player.y < CRUISE - 0.28) || (hold && player.y < 0.75);
+    if (divingNow && ready("gull-dive")) return art["gull-dive"];
+    const bank = player.lane - player.x;
+    if (bank > 0.16 && ready("gull-bank-right")) return art["gull-bank-right"];
+    if (bank < -0.16 && ready("gull-bank-left")) return art["gull-bank-left"];
+    const coast = !(player.diveT > 0 || player.climbT > 0);
+    const seq = [0, 0, 0, 1, 0, 0, 2];
+    const tick = Math.floor(wingClock * (coast ? 8 : 10)) % seq.length;
+    const frame = seq[tick];
+    if (frame === 1 && ready("gull-up")) return art["gull-up"];
+    if (frame === 2 && ready("gull-down")) return art["gull-down"];
+    return glide;
+  }
+  function drawPhotoBird(x, y, z) {
+    const img = gullSprite();
+    if (!img) return false;
+    const sand = proj(x, 0, z);
+    const bodyP = proj(x, y, z);
+    const span = Math.min(w * 0.74, h * 0.42) * (img === art["gull-dive"] ? 0.62 : 1);
+    const aspect = img.naturalWidth / img.naturalHeight;
+    const dw = aspect >= 1 ? span : span * 0.72 * aspect;
+    const dh = dw / aspect;
+    const lift = Math.min(1.2, 1.05 / (0.55 + y * 0.38));
+    const roll = (player.lane - player.x) * 0.35;
+    ctx.save();
+    ctx.translate(sand.sx, sand.sy);
+    ctx.rotate(roll);
+    ctx.fillStyle = "rgba(40, 28, 16, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, dw * 0.34 * lift, dh * 0.22 * lift, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(bodyP.sx, bodyP.sy);
+    if (mode === "over") ctx.rotate(player.crashT * 4);
+    else if (img === art["gull-dive"]) ctx.rotate(0.55);
+    ctx.drawImage(img, -dw / 2, -dh * 0.48, dw, dh);
+    ctx.restore();
+    return true;
+  }
+  function drawFace() {
+    const node = $("face");
+    if (!node) return;
+    node.hidden = mode === "menu";
+    if (node.hidden) return;
+    const c = node.getContext("2d");
+    const s = 72;
+    c.clearRect(0, 0, s, s);
+    c.fillStyle = "#f7f4ee";
+    c.beginPath();
+    c.arc(36, 40, 24, 0, Math.PI * 2);
+    c.fill();
+    const dead = mode === "over";
+    const happy = !dead && player.lootT > 0;
+    const jx = Math.sin(time * 9) * 2.2;
+    const jy = Math.cos(time * 7) * 1.6;
+    const eye = (cx, cy) => {
+      c.fillStyle = "#fff";
+      c.beginPath();
+      c.arc(cx, cy, 7, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = "#243044";
+      c.lineWidth = 1.4;
+      c.stroke();
+      if (dead) {
+        c.beginPath();
+        c.arc(cx, cy, 3.2, time * 6, time * 6 + 4);
+        c.stroke();
+        return;
+      }
+      c.fillStyle = "#1b1b1b";
+      c.beginPath();
+      c.arc(cx + jx, cy + jy, happy ? 2.2 : 3.1, 0, Math.PI * 2);
+      c.fill();
+    };
+    eye(27, 36);
+    eye(45, 36);
+    c.fillStyle = "#f2b434";
+    c.beginPath();
+    c.moveTo(36, 18);
+    c.lineTo(26, 34);
+    c.lineTo(46, 34);
+    c.fill();
+    c.fillStyle = "#e23b32";
+    c.beginPath();
+    c.arc(36, 28, 3, 0, Math.PI * 2);
+    c.fill();
+    if (happy) {
+      c.strokeStyle = "#243044";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(36, 44, 6, 0.2, Math.PI - 0.2);
+      c.stroke();
+    }
+  }
   function drawBird(x, y, z) {
+    if (drawPhotoBird(x, y, z)) return;
     const sand = proj(x, 0, z);
     const bodyP = proj(x, y, z);
     const sc = unit(bodyP.s) * 1.22;
@@ -1046,6 +1227,14 @@
     ctx.fillRect(p.sx - sc * 0.08, p.sy - sc * 0.06, sc * 0.16, sc * 0.12);
   }
   function drawOtherGull(e) {
+    if (ready("gull-glide")) {
+      const p = proj(e.x, 1.5, e.z);
+      const img = art["gull-glide"];
+      const dw = unit(p.s) * 2.4;
+      const dh = dw * img.naturalHeight / img.naturalWidth;
+      ctx.drawImage(img, p.sx - dw / 2, p.sy - dh / 2, dw, dh);
+      return;
+    }
     const p = proj(e.x, 1.5, e.z);
     const sc = unit(p.s) * 0.72;
     const flap = Math.sin(time * 9 + e.zAbs);
@@ -1157,6 +1346,7 @@
       ctx.fillStyle = "#e25b3a";
       ctx.fillText("skraw", squawk.sx, squawk.sy);
     }
+    drawFace();
     if (player.magnet > 0 && mode === "play") {
       ctx.fillStyle = "rgba(240, 180, 41, 0.18)";
       ctx.beginPath();
@@ -1251,6 +1441,13 @@
     window.addEventListener("touchmove", (event) => event.preventDefault(), { passive: false });
     document.addEventListener("visibilitychange", onHide);
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+    const stamp = window.SG_VERSION || "";
+    for (const name of ART_NAMES) {
+      const img = new Image();
+      img.onload = () => { art[name] = img; };
+      img.onerror = () => { art[name] = null; };
+      img.src = `assets/${name}.webp?v=${stamp}`;
+    }
     openMenu();
     requestAnimationFrame(frame);
 
