@@ -47,7 +47,8 @@
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
   let edgesReady = false;
-  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean"];
+  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other"];
+  let lastMineAt = 0;
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -125,6 +126,30 @@
     lane() { tone(520, 0.06, "square", 0.03); },
     crab() { tone(440, 0.07, "square", 0.05); tone(660, 0.1, "square", 0.04); },
     chip() { tone(620, 0.06, "triangle", 0.06); tone(880, 0.12, "triangle", 0.05); },
+    squawk() {
+      tone(920, 0.07, "sawtooth", 0.045);
+      setTimeout(() => tone(1480, 0.06, "square", 0.035), 60);
+      setTimeout(() => tone(1100, 0.08, "sawtooth", 0.03), 120);
+    },
+    mine() {
+      if (!soundOn) return;
+      const now = performance.now();
+      if (now - lastMineAt < 2600) return;
+      lastMineAt = now;
+      this.squawk();
+      const say = window.speechSynthesis;
+      if (!say || typeof SpeechSynthesisUtterance !== "function") return;
+      try {
+        const phrase = Math.random() < 0.45 ? "Mine!" : "Mine mine mine!";
+        const utter = new SpeechSynthesisUtterance(phrase);
+        utter.pitch = 1.9;
+        utter.rate = 1.5;
+        const voices = say.getVoices();
+        if (voices && voices.length) utter.voice = voices[0];
+        say.cancel();
+        say.speak(utter);
+      } catch (err) { /* squawk already played */ }
+    },
     gold() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, "triangle", 0.05), i * 70)); },
     crash() { tone(180, 0.22, "sawtooth", 0.06); swoosh(); },
   };
@@ -324,12 +349,15 @@
       player.magnet = 5.2;
       player.inv = 2.5;
       sfx.gold();
+      sfx.mine();
       burst(player.x, player.y + 0.8, 1.2, "#f0b429", 10);
     } else if (kind === "fries") {
       sfx.chip();
+      sfx.mine();
       burst(player.x, 0.9, 1.1, "#f6d34d", 6);
     } else {
       sfx.crab();
+      sfx.mine();
       burst(player.x, 0.2, 1.1, "#e24b3a", 5);
     }
   }
@@ -563,6 +591,16 @@
     const u = ((time / 4.2) + phase) % 1;
     return Math.sin(u * Math.PI);
   }
+  function shoreAt(z) {
+    const zAbs = distance + z;
+    const n = Math.sin(zAbs * 0.68) * 0.32 + Math.sin(zAbs * 1.9 + 1.3) * 0.14 + Math.sin(zAbs * 4.6) * 0.055;
+    const swash = washAmount(0.05) * (0.28 + 0.16 * Math.sin(zAbs * 0.85));
+    return -1.2 + n + swash;
+  }
+  function dryAt(z) {
+    const zAbs = distance + z;
+    return shoreAt(z) + 1.05 + Math.sin(zAbs * 0.92 + 2.1) * 0.26 + Math.sin(zAbs * 2.6) * 0.09;
+  }
   function drawPhotoGround() {
     if (!ready("tex-sand") || !ready("tex-wetsand") || !ready("tex-ocean")) return false;
     buildShoreEdges();
@@ -572,17 +610,17 @@
     const drop = h * 0.86;
     const step = 4;
     const spread = Math.min(w * 0.48, h * 0.52);
-    const shore = -1.28;
-    const band = 1.45;
     for (let y = horizonY; y < h; y += step) {
       const u = (y + step * 0.5 - horizonY) / drop;
       if (u < 0.04) continue;
       const z = FOCAL * (1 / u - 1);
       const s = FOCAL / (FOCAL + z);
       const mid = w / 2;
-      const xSea = mid + (shore - band) * s * spread;
-      const xFeather = mid + (shore + band) * s * spread;
-      const xBlend = mid + (shore + band + 2.6) * s * spread;
+      const edge = shoreAt(z);
+      const dry = dryAt(z);
+      const xSea = mid + (edge - 0.15) * s * spread;
+      const xFeather = mid + (edge + 0.95) * s * spread;
+      const xBlend = mid + (dry + 0.85) * s * spread;
       const xDry = mid + 7.2 * s * spread;
       const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
@@ -619,14 +657,14 @@
     }
     ctx.globalAlpha = 1;
     for (let layer = 0; layer < 3; layer++) {
-      const reach = 0.12 + washAmount(layer * 0.31) * (0.55 + layer * 0.12);
-      ctx.strokeStyle = `rgba(255,255,255,${0.14 + layer * 0.05})`;
-      ctx.lineWidth = layer === 0 ? 3.5 : 1.6;
+      ctx.strokeStyle = `rgba(255,255,255,${0.16 + layer * 0.06})`;
+      ctx.lineWidth = layer === 0 ? 3.2 : 1.5;
+      const inset = (layer - 1) * 0.06;
       for (let i = 0; i < 18; i += 2) {
-        const z0 = 0.7 + i * 0.8;
-        const z1 = z0 + 0.55;
-        const p0 = proj(shore + reach + Math.sin(time * 1.7 + z0 * 2.2 + layer) * 0.08, 0, z0);
-        const p1 = proj(shore + reach + Math.sin(time * 1.7 + z1 * 2.2 + layer) * 0.08, 0, z1);
+        const z0 = 0.7 + i * 0.75;
+        const z1 = z0 + 0.5;
+        const p0 = proj(shoreAt(z0) + inset, 0, z0);
+        const p1 = proj(shoreAt(z1) + inset, 0, z1);
         if (p0.sy < horizonY + 10 || p1.sy < horizonY + 10) continue;
         ctx.beginPath();
         ctx.moveTo(p0.sx, p0.sy);
@@ -634,24 +672,6 @@
         ctx.stroke();
       }
     }
-    ctx.fillStyle = "rgba(210, 230, 228, 0.1)";
-    ctx.beginPath();
-    let sheet = false;
-    const sheetReach = 0.2 + washAmount(0.15) * 0.7;
-    for (let i = 0; i < 18; i++) {
-      const z = 0.7 + i * 0.85;
-      const p = proj(shore + sheetReach, 0, z);
-      if (p.sy < horizonY + 8) continue;
-      if (!sheet) { ctx.moveTo(p.sx, p.sy); sheet = true; }
-      else ctx.lineTo(p.sx, p.sy);
-    }
-    for (let i = 17; i >= 0; i--) {
-      const z = 0.7 + i * 0.85;
-      const p = proj(shore - 0.15, 0, z);
-      if (p.sy < horizonY + 8) continue;
-      ctx.lineTo(p.sx, p.sy);
-    }
-    if (sheet) ctx.fill();
     return true;
   }
   function drawGround() {
@@ -1294,6 +1314,10 @@
   function drawGolden(e) {
     const p = proj(e.x, 1.55 + Math.sin(time * 4 + e.zAbs) * 0.08, e.z);
     const sc = unit(p.s);
+    ctx.fillStyle = "rgba(240, 180, 41, 0.28)";
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy - sc * 0.2, sc * 0.55, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = "#f0b429";
     ctx.beginPath();
     ctx.moveTo(p.sx, p.sy - sc * 0.36);
@@ -1339,15 +1363,15 @@
   function drawDrone(e) {
     const p = proj(e.x, 1.65, e.z);
     const sc = unit(p.s);
-    ctx.strokeStyle = "#243044";
-    ctx.lineWidth = Math.max(1.5, sc * 0.05);
+    ctx.strokeStyle = "#4a5560";
+    ctx.lineWidth = Math.max(1.5, sc * 0.04);
     ctx.beginPath();
     ctx.moveTo(p.sx - sc * 0.38, p.sy);
     ctx.lineTo(p.sx + sc * 0.38, p.sy);
     ctx.moveTo(p.sx, p.sy - sc * 0.22);
     ctx.lineTo(p.sx, p.sy + sc * 0.22);
     ctx.stroke();
-    ctx.fillStyle = "#6d7c8a";
+    ctx.fillStyle = "#8b97a3";
     for (const [dx, dy] of [[-0.38, 0], [0.38, 0], [0, -0.22], [0, 0.22]]) {
       ctx.beginPath();
       ctx.ellipse(p.sx + dx * sc, p.sy + dy * sc, sc * 0.14, sc * 0.05, time * 10, 0, Math.PI * 2);
@@ -1398,7 +1422,39 @@
       ctx.fill();
     }
   }
+  function drawCutout(e, name, opt) {
+    if (!ready(name)) return false;
+    const img = art[name];
+    const bobX = opt.bobX || 0;
+    const bobY = opt.bobY || 0;
+    const air = opt.air || 0;
+    const p = proj(e.x + bobX, air + bobY, e.z);
+    const dh = unit(p.s) * opt.h;
+    const dw = dh * (img.naturalWidth / img.naturalHeight);
+    const foot = proj(e.x + bobX, 0, e.z);
+    if (opt.shadow) {
+      ctx.fillStyle = "rgba(40, 28, 16, 0.26)";
+      ctx.beginPath();
+      ctx.ellipse(foot.sx, foot.sy, dw * 0.36, Math.max(3, dh * 0.065), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(opt.air ? p.sx : foot.sx, opt.air ? p.sy : foot.sy);
+    if (opt.spin) ctx.rotate(opt.spin);
+    if (opt.air) ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    else ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+    ctx.restore();
+    return true;
+  }
   function drawEntity(e) {
+    const crabBob = Math.sin(time * 7 + e.zAbs) * 0.12;
+    if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.62, shadow: true, bobX: crabBob })) return;
+    if (e.kind === "fries" && drawCutout(e, "person-fries", { h: 1.45, shadow: true })) return;
+    if (e.kind === "kite" && drawCutout(e, "kite", { h: 1.15, air: 1.4, bobY: Math.sin(time * 1.3 + e.zAbs) * 0.1, spin: Math.sin(time * 0.7 + e.zAbs) * 0.06 })) return;
+    if ((e.kind === "ball" || e.kind === "frisbee") && drawCutout(e, "beach-ball", { h: 0.7, air: 1.55, spin: time * 0.6 + e.zAbs })) return;
+    if (e.kind === "flag" && drawCutout(e, "flag", { h: 1.5, shadow: true })) return;
+    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: 1.85, shadow: true })) return;
+    if (e.kind === "gull" && drawCutout(e, "gull-other", { h: 0.7, air: 1.5, bobX: Math.sin(time * 0.8 + e.zAbs) * 0.08, bobY: Math.sin(time * 1.5 + e.zAbs) * 0.08 })) return;
     if (e.kind === "crab") drawCrab(e);
     else if (e.kind === "fries" || e.kind === "head" || e.kind === "squirt") drawPerson(e);
     else if (e.kind === "golden") drawGolden(e);
