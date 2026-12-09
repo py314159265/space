@@ -662,7 +662,8 @@
       const xWet0 = mid + (edge + 0.05) * s * spread;
       const xWet1 = mid + (dry + 1.15) * s * spread;
       const xRight = mid + 7.2 * s * spread;
-      const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
+      const far = z > 2.2 ? Math.min(1, (z - 2.2) / 8) : 0;
+      const src = ((distance * 42 + z * 42 + time * far * 48) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
       if (y < horizonY) continue;
       const seaFade = smooth01((y - horizonY - 5) / (h * 0.38));
@@ -696,6 +697,23 @@
           ctx.globalAlpha = seaFade * 0.85;
           ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step + 1);
         }
+        if (z > 2.2) {
+          const contrast = seaFade * (0.22 + 0.78 * Math.min(1, (y - horizonY) / (h * 0.16)));
+          const flap = Math.sin(time * 1.5 + z * 0.33);
+          const crest = 0.5 + 0.5 * Math.sin(z * 0.48 - time * (0.42 + far * 0.85) + flap);
+          let alpha = 0;
+          let tint = "rgb(198, 228, 214)";
+          if (crest > 0.64) alpha = (crest - 0.64) * 2.1 * contrast;
+          else if (crest < 0.32) {
+            alpha = (0.32 - crest) * 1.7 * contrast * 0.85;
+            tint = "rgb(12, 62, 68)";
+          }
+          if (alpha > 0.03) {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = tint;
+            ctx.fillRect(0, y, xOff, step + 1);
+          }
+        }
       }
       if (shoreEdge && xFeather1 > xSand0) {
         ctx.globalAlpha = Math.min(1, seaFade + 0.15);
@@ -709,6 +727,7 @@
       }
     }
     ctx.globalAlpha = 1;
+    drawFarOcean(horizonY);
     ctx.fillStyle = "rgba(206, 228, 220, 0.2)";
     ctx.beginPath();
     let sheet = false;
@@ -747,6 +766,53 @@
       }
     }
     return true;
+  }
+  function drawFarOcean(horizonY) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let band = 0; band < 4; band++) {
+      const travel = (time * (0.28 + band * 0.035) + band * 0.23) % 1;
+      const off = 2.2 * (1 - travel);
+      for (let i = 0; i < 16; i++) {
+        const z0 = 1.6 + i * 0.95;
+        const z1 = z0 + 0.95;
+        const flap0 = Math.sin(time * 1.6 + z0 * 0.75 + band * 2.1) * 0.08;
+        const flap1 = Math.sin(time * 1.6 + z1 * 0.75 + band * 2.1) * 0.08;
+        const p0 = proj(shoreAt(z0) - off + flap0, 0, z0);
+        const p1 = proj(shoreAt(z1) - off + flap1, 0, z1);
+        if (p0.sy < horizonY + 4 || p1.sy < horizonY + 4) continue;
+        if (p0.sx > w + 8 || p1.sx < -8) continue;
+        const depth = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / (h * 0.14));
+        const alpha = (0.14 + 0.42 * travel) * depth;
+        if (alpha < 0.03) continue;
+        ctx.beginPath();
+        ctx.moveTo(p0.sx, p0.sy);
+        ctx.lineTo(p1.sx, p1.sy);
+        ctx.strokeStyle = `rgba(226, 240, 232, ${alpha})`;
+        ctx.lineWidth = (1.1 + travel * 3.6) * (0.28 + depth);
+        ctx.stroke();
+      }
+    }
+    for (let i = 0; i < 16; i++) {
+      const seed = i * 1.618;
+      const travel = (time * (0.18 + (i % 5) * 0.035) + seed) % 1;
+      const z = 15 - travel * 12.4;
+      const off = 0.4 + ((i * 37) % 100) / 100 * 2.15;
+      const p = proj(shoreAt(z) - off, 0, z);
+      if (p.sy < horizonY + 6 || p.sx < -6 || p.sx > w) continue;
+      const depth = Math.min(1, (p.sy - horizonY) / (h * 0.18));
+      const tw = Math.max(0, Math.sin(time * (2.1 + (i % 3) * 0.4) + seed * 8));
+      const alpha = tw * tw * (0.2 + 0.8 * depth) * 0.85;
+      if (alpha < 0.04) continue;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = i % 3 === 0 ? "rgb(255, 250, 232)" : "rgb(220, 238, 230)";
+      ctx.beginPath();
+      const rx = (1.4 + depth * 7) * (0.4 + tw);
+      ctx.ellipse(p.sx, p.sy, rx, Math.max(0.35, rx * 0.26), -0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   function drawGround() {
     const photo = drawBackdrop();
@@ -1268,7 +1334,7 @@
     ctx.lineTo(b.sx, b.sy);
     ctx.lineTo(a.sx, b.sy + 6);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.strokeStyle = e.hue % 2 ? "rgba(255, 214, 176, 0.9)" : "rgba(168, 222, 206, 0.9)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo((a.sx + b.sx) / 2, a.sy);
@@ -1277,14 +1343,49 @@
   }
 
   function drawChair(e) {
-    const seat = proj(e.x, 0.22, e.z);
-    const back = proj(e.x, 0.55, e.z);
+    const seat = proj(e.x, 0.28, e.z);
+    const back = proj(e.x, 0.78, e.z);
     const sc = unit(seat.s);
-    drawShadow(e.x, e.z, sc * 0.045);
-    ctx.fillStyle = "#f4efe4";
-    ctx.fillRect(seat.sx - sc * 0.28, back.sy, sc * 0.1, seat.sy - back.sy);
-    ctx.fillStyle = "#e07a4a";
-    ctx.fillRect(seat.sx - sc * 0.34, seat.sy - sc * 0.12, sc * 0.68, sc * 0.14);
+    drawShadow(e.x, e.z, sc * 0.05);
+    ctx.strokeStyle = "#8d6a45";
+    ctx.lineWidth = Math.max(2, sc * 0.055);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(seat.sx - sc * 0.34, seat.sy);
+    ctx.lineTo(seat.sx + sc * 0.2, back.sy);
+    ctx.moveTo(seat.sx + sc * 0.34, seat.sy);
+    ctx.lineTo(seat.sx - sc * 0.2, back.sy);
+    ctx.moveTo(seat.sx - sc * 0.36, seat.sy);
+    ctx.lineTo(seat.sx - sc * 0.3, seat.sy + sc * 0.16);
+    ctx.moveTo(seat.sx + sc * 0.36, seat.sy);
+    ctx.lineTo(seat.sx + sc * 0.3, seat.sy + sc * 0.16);
+    ctx.stroke();
+    const cloth = e.hue % 2 ? "#e07a4a" : "#1f8a7e";
+    const clothDeep = e.hue % 2 ? "#c45b38" : "#16685f";
+    ctx.fillStyle = cloth;
+    ctx.beginPath();
+    ctx.moveTo(seat.sx - sc * 0.36, seat.sy - sc * 0.02);
+    ctx.lineTo(seat.sx + sc * 0.36, seat.sy - sc * 0.1);
+    ctx.lineTo(seat.sx + sc * 0.28, seat.sy + sc * 0.12);
+    ctx.lineTo(seat.sx - sc * 0.28, seat.sy + sc * 0.14);
+    ctx.fill();
+    ctx.fillStyle = clothDeep;
+    ctx.beginPath();
+    ctx.moveTo(seat.sx - sc * 0.22, seat.sy - sc * 0.06);
+    ctx.lineTo(seat.sx - sc * 0.16, back.sy);
+    ctx.lineTo(seat.sx + sc * 0.18, back.sy + sc * 0.04);
+    ctx.lineTo(seat.sx + sc * 0.22, seat.sy - sc * 0.02);
+    ctx.fill();
+    ctx.strokeStyle = cloth;
+    ctx.lineWidth = Math.max(1, sc * 0.035);
+    ctx.beginPath();
+    for (let i = 1; i <= 3; i++) {
+      const t = i / 4;
+      const y = (seat.sy - sc * 0.06) + (back.sy - (seat.sy - sc * 0.06)) * t;
+      ctx.moveTo(seat.sx - sc * 0.15, y);
+      ctx.lineTo(seat.sx + sc * 0.15, y + sc * 0.02);
+    }
+    ctx.stroke();
   }
 
   function drawUmbrella(e) {
@@ -1321,15 +1422,9 @@
   }
 
   function drawKite(e) {
-    const p = proj(e.x, 1.45, e.z);
-    const foot = proj(e.x, 0, e.z);
+    const bob = Math.sin(time * 1.3 + e.zAbs) * 0.1;
+    const p = proj(e.x, 1.55 + bob, e.z);
     const sc = unit(p.s);
-    ctx.strokeStyle = "rgba(80, 60, 40, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(foot.sx, foot.sy);
-    ctx.lineTo(p.sx, p.sy);
-    ctx.stroke();
     ctx.fillStyle = e.hue % 2 ? "#f0b429" : "#d45d8c";
     ctx.beginPath();
     ctx.moveTo(p.sx, p.sy - sc * 0.34);
@@ -1337,6 +1432,14 @@
     ctx.lineTo(p.sx, p.sy + sc * 0.34);
     ctx.lineTo(p.sx - sc * 0.26, p.sy);
     ctx.fill();
+    ctx.strokeStyle = e.hue % 2 ? "#d45d8c" : "#3d6fbf";
+    ctx.lineWidth = Math.max(1.5, sc * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(p.sx, p.sy + sc * 0.34);
+    for (let i = 1; i <= 4; i++) {
+      ctx.lineTo(p.sx + Math.sin(time * 3 + i + e.zAbs) * sc * 0.1, p.sy + sc * (0.34 + i * 0.14));
+    }
+    ctx.stroke();
   }
 
   function drawTower(e) {
@@ -1352,7 +1455,7 @@
     ctx.moveTo(foot.sx + sc * 0.28, foot.sy);
     ctx.lineTo(deck.sx + sc * 0.22, deck.sy);
     ctx.stroke();
-    ctx.fillStyle = "#f4efe4";
+    ctx.fillStyle = "#7aa4b8";
     ctx.fillRect(deck.sx - sc * 0.36, deck.sy, sc * 0.72, roof.sy - deck.sy + sc * 0.05);
     ctx.fillStyle = "#e25b3a";
     ctx.beginPath();
@@ -1527,7 +1630,18 @@
     const crabBob = Math.sin(time * 7 + e.zAbs) * 0.12;
     if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.62, shadow: true, bobX: crabBob })) return;
     if (e.kind === "fries" && drawCutout(e, "person-fries", { h: 1.45, shadow: true })) return;
-    if (e.kind === "kite" && drawCutout(e, "kite", { h: 1.15, air: 1.4, bobY: Math.sin(time * 1.3 + e.zAbs) * 0.1, spin: Math.sin(time * 0.7 + e.zAbs) * 0.06 })) return;
+    if (e.kind === "kite") {
+      const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.1;
+      const p = proj(e.x, 1.55 + bobY, e.z);
+      const foot = proj(e.x + 0.05, 0, e.z);
+      ctx.strokeStyle = "rgba(62, 48, 36, 0.7)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(foot.sx, foot.sy);
+      ctx.quadraticCurveTo((foot.sx + p.sx) * 0.5 + Math.sin(time * 1.4 + e.zAbs) * 10, (foot.sy + p.sy) * 0.5, p.sx, p.sy);
+      ctx.stroke();
+      if (drawCutout(e, "kite", { h: 1.75, air: 1.55, bobY, spin: Math.sin(time * 0.7 + e.zAbs) * 0.05 })) return;
+    }
     if ((e.kind === "ball" || e.kind === "frisbee") && drawCutout(e, "beach-ball", { h: 0.7, air: 1.55, spin: time * 0.6 + e.zAbs })) return;
     if (e.kind === "flag" && drawCutout(e, "flag", { h: 1.5, shadow: true })) return;
     if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: 1.85, shadow: true })) return;
