@@ -318,20 +318,30 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   o.n = vec3f(0., a.y, a.x) * w.x + vec3f(b.x, 0., b.y) * w.y + vec3f(c.x, c.y, 0.) * w.z;
   return o;
 }
-fn vein(p: vec3f, sd: f32) -> f32 {
-  let q = p * (3.2 + hs(sd) * 2.6);
-  let c = floor(q);
-  let f = fract(q);
-  var d1 = 9.;
-  var d2 = 9.;
-  for (var j = 0; j < 27; j++) {
-    let id = vec3f(f32(j % 3), f32((j / 3) % 3), f32(j / 9)) - 1.;
-    let h = hs(dot(c + id, vec3f(127.1, 311.7, 74.7)) + sd * 19.2);
-    let r = vec3f(h, hs(h * 91.7), hs(h * 47.1));
-    let d = length(id + r - f);
-    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+// two or three warped planes through the rock: a bright core, a soft halo, and one branch
+fn fractures(p: vec3f, sd: f32) -> vec2f {
+  let local = p - sd * 37.;
+  var core = 0.;
+  var glow = 0.;
+  let n = 2. + step(.55, hs(sd + 8.1));
+  for (var i = 0; i < 3; i++) {
+    if (f32(i) >= n) { break; }
+    let h1 = hs(sd * 2.3 + f32(i) * 11.7);
+    let h2 = hs(h1 * 19. + 3.);
+    let yaw = h1 * 6.2831853;
+    let pitch = (h2 - .5) * 1.05;
+    let dir = normalize(vec3f(cos(yaw) * cos(pitch), sin(pitch) * .65, sin(yaw) * cos(pitch)));
+    let jag = sin(dot(local, dir.yzx) * (5. + h2 * 6.5)) * .08 + sin(dot(local, dir.zxy) * 12.5 + f32(i) * 2.2) * .035;
+    let off = (hs(sd + f32(i) * 4.4) - .5) * .4;
+    let d = abs(dot(local, dir) + jag + off);
+    let side = normalize(cross(dir, vec3f(.12, 1., .08)));
+    let bd = abs(dot(local, side) + sin(dot(local, dir) * 7.5 + f32(i)) * .055 + (h2 - .5) * .2);
+    let along = ss(.55, .02, d);
+    let br = ss(.05, .0, bd) * step(0., dot(local, dir.zxy)) * along;
+    core = max(core, max(ss(.07, .0, d), br));
+    glow = max(glow, max(ss(.24, .02, d), br));
   }
-  return ss(.018, .004, d2 - d1);
+  return vec2f(core, sat(glow));
 }
 @fragment fn fs(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let mat = i32(i.m.x + .5); let sd = i.m.y; let fl_ = select(-1., 1., ff);
@@ -355,14 +365,14 @@ fn vein(p: vec3f, sd: f32) -> f32 {
     let st = i.op.y * .55 + A.h * 1.6 + big * 5. + big2 * 3.;
     let bed = hs(floor(st)); let sf = fract(st);
     alb = mix(vec3f(.07, .05, .035), vec3f(.82, .86, .90), sat(A.c * 1.15 - .05));
-    alb = mix(alb, mix(vec3f(.22, .13, .06), vec3f(.34, .24, .12), bed), ss(.42, .66, big) * .65);
+    alb = mix(alb, mix(vec3f(.22, .13, .06), vec3f(.34, .24, .12), bed), ss(.42, .66, big) * select(.65, .22, mat == 0));
     alb *= mix(.78, 1.08, bed) * (1. - .35 * ss(.12, .0, sf) * (1. - abs(on.y)));
     let enc = ss(.46, .6, big2 * .6 + B.c * .5) * ss(.3, .6, hgt);
-    alb = mix(alb, mix(vec3f(.28, .12, .05), vec3f(.40, .22, .08), ss(.45, .6, A.c)) * (.55 + .7 * B.h), enc * .55);
+    alb = mix(alb, mix(vec3f(.28, .12, .05), vec3f(.40, .22, .08), ss(.45, .6, A.c)) * (.55 + .7 * B.h), enc * select(.55, .2, mat == 0));
     alb = mix(alb, vec3f(.88, .91, .94) * (.6 + .4 * C.h), ss(.58, .72, B.c * .6 + C.c * .5) * .55);
     let alg = ss(-.1, .6, n0.y) * ss(.3, .52, B.c * .55 + big * .5);
-    alb = mix(alb, vec3f(.10, .07, .04), alg * .75);
-    alb *= (.28 + 1.15 * hgt) * mix(1., .7 + .6 * F.h, fk);
+    alb = mix(alb, vec3f(.10, .07, .04), alg * select(.75, .35, mat == 0));
+    alb *= (select(.28, .42, mat == 0) + 1.05 * hgt) * mix(1., .7 + .6 * F.h, fk);
     sgro = -ss(.14, .0, sf) * (1. - abs(on.y)) * 1.2;
     if (mat == 0) {
       alb = mix(alb, vec3f(.10, .055, .022) * (.55 + .4 * B.h), flt * (.4 + gm.a * .45));
@@ -400,9 +410,11 @@ fn vein(p: vec3f, sd: f32) -> f32 {
     emi = alb * .035; flu = .85; gloss = .25; bump = 1.5;
   }
   if (mat == 1) {
-    // Loose rocks: ice, tholin, or veined stone. Facets stay crisp. About one in six has hairline cracks.
+    // Loose rocks: ice, tholin, or veined stone. About one in six carries two or three bold fractures.
     let kind = hs(sd * 17.13);
-    let crack = vein(i.op, sd);
+    let fr = fractures(i.op, sd);
+    let crack = fr.x;
+    let halo = fr.y;
     if (kind < .34) {
       alb = mix(vec3f(.5, .56, .6), vec3f(.28, .32, .36), sat(B.h));
       gloss = .42;
@@ -414,19 +426,24 @@ fn vein(p: vec3f, sd: f32) -> f32 {
       alb = mix(alb, vec3f(.55, .5, .4), crack * .35);
       gloss = .16;
     }
-    alb = mix(alb, alb * .22, crack);
-    bump = .04;
+    alb = mix(alb, alb * .3, crack);
+    bump = .1;
     if (fract(sd * 7.) > .834) {
       let gh = hs(sd * 5.2);
       var gc = vec3f(.18, .62, .66);
       if (gh > .66) { gc = vec3f(.5, .32, .78); } else if (gh > .33) { gc = vec3f(.28, .62, .32); }
       let pulse = .62 + .38 * sin(g.cam.w * .22 + sd * 40.);
-      emi = gc * crack * .95 * pulse;
+      emi = gc * (crack * 1.25 + halo * .9) * pulse;
     }
   }
   if (mat == 0) { bump = .22; }
-  let rip = select(0., flt * gm.a * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
-  let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
+  let rip = select(0., flt * gm.a * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .28, mat == 0);
+  var N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
+  if (mat == 1) {
+    let cell = floor(i.op * 2.4);
+    let key = dot(cell, vec3f(1., 17., 43.)) + sd * 9.;
+    N = normalize(N + (vec3f(hs(key), hs(key + 2.1), hs(key + 5.3)) - .5) * .32);
+  }
   let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
   let ao = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45) * vao * ss(.12, .6, hgt);
@@ -873,10 +890,10 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
   c = mix(c, bl, .06) + bl * .03;
   c *= g.mis.x;
   let q = uv - .5;
-  c *= 1. - dot(q, q) * .55;
+  c *= 1. - dot(q, q) * .4;
   c = tmap(c);
   let l0 = dot(c, vec3f(.2126, .7152, .0722));
-  let l = mix(l0, l0 * l0 * (3. - 2. * l0), .55);
+  let l = mix(l0, l0 * l0 * (3. - 2. * l0), .36);
   c *= l / max(l0, 1e-4);
   c = mix(c, vec3f(l), ss(.55, 1., l) * .1);
   c = mix(vec3f(l), c, .93) + vec3f(.008, .002, 0.);

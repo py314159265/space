@@ -346,6 +346,12 @@ function makeWorld(D, T, flyPts, POSES) {
     const p = rel(3, rr(4.5, 15), rr(-6.5, 6.5)), sc = rr(0.35, 1.65);
     solid(i % 6, p[0], gy(p[0], p[1]) - sc * rr(0.2, 0.45), p[1], sc, qRand(), 1, rnd(), 1, 0);
   }
+  // two glowing fractures in the middle of viewpoint 4, large enough to read from that camera
+  {
+    const a = rel(3, 7.4, -1.5), b = rel(3, 11.2, 2.6);
+    solid(6, a[0], gy(a[0], a[1]) - 0.5, a[1], 1.6, qMul(qAxis(0, 1, 0, 0.9), qAxis(0, 0, 1, 0.45)), 1, 0.122, 1, 0);
+    solid(3, b[0], gy(b[0], b[1]) - 0.35, b[1], 1.2, qMul(qAxis(0, 1, 0, 2.2), qAxis(1, 0, 0, 0.55)), 1, 0.265, 1, 0);
+  }
   // a loose pebble scatter, not a ring, around the old fluke base
   for (let i = 0; i < 8; i++) {
     const x = -5 + rr(-3.4, 3.4), z = -4 + rr(-3.8, 3.8), sc = rr(0.22, 0.85);
@@ -440,27 +446,37 @@ function makeWorld(D, T, flyPts, POSES) {
     for (let c = 0; c < nCells; c++) { const a = L[c]; for (let i = 0; i < a.length; i += 12) { for (let j = 0; j < 12; j++) data[k++] = a[i + j]; lo[c] = min(lo[c], a[i + 1] - 3); hi[c] = max(hi[c], a[i + 1] + 3); } }
     return { data, n, start, lo, hi };
   };
-  // soft pools of crack-light on the seabed, one texel per 0.75 m
-  const SW = 512, acc = new Float32Array(SW * SW * 3), phase = new Float32Array(SW * SW), best = new Float32Array(SW * SW);
+  // crack-light on the seabed. 1024 across 384 m, then a one-texel blur so the edge is not a stair.
+  const SW = 1024, acc = new Float32Array(SW * SW * 3), phase = new Float32Array(SW * SW), best = new Float32Array(SW * SW);
   for (let s = 0; s < spills.length; s += 7) {
     const x = spills[s], z = spills[s + 1], rad = spills[s + 2], cr = spills[s + 3], cg = spills[s + 4], cb = spills[s + 5], ph = spills[s + 6];
-    const cx = (x + 192) / 384 * SW, cz = (z + 192) / 384 * SW, rpx = rad / 384 * SW;
+    const cx = (x + 192) / 384 * SW, cz = (z + 192) / 384 * SW, rpx = rad / 384 * SW + 1.5;
     const x0 = max(0, floor(cx - rpx)), x1 = min(SW - 1, floor(cx + rpx + 1)), z0 = max(0, floor(cz - rpx)), z1 = min(SW - 1, floor(cz + rpx + 1));
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
       const d = hypot(i + 0.5 - cx, j + 0.5 - cz) / rpx;
       if (d >= 1) continue;
-      const w = (1 - d) * (1 - d);
+      const t = 1 - d, w = t * t * (3 - 2 * t);
       const o = (i + SW * j) * 3, k = i + SW * j;
       acc[o] += cr * w; acc[o + 1] += cg * w; acc[o + 2] += cb * w;
       if (w > best[k]) { best[k] = w; phase[k] = ph; }
     }
   }
+  const blur = new Float32Array(acc.length), ph2 = new Float32Array(phase.length);
+  for (let j = 0; j < SW; j++) for (let i = 0; i < SW; i++) {
+    let r = 0, g = 0, b = 0, p = 0, n = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const x = min(SW - 1, max(0, i + di)), y = min(SW - 1, max(0, j + dj)), k = x + SW * y;
+      r += acc[k * 3]; g += acc[k * 3 + 1]; b += acc[k * 3 + 2]; p += phase[k]; n++;
+    }
+    const o = (i + SW * j) * 3;
+    blur[o] = r / n; blur[o + 1] = g / n; blur[o + 2] = b / n; ph2[i + SW * j] = p / n;
+  }
   const spill = new Uint8Array(SW * SW * 4);
   for (let i = 0; i < SW * SW; i++) {
-    spill[i * 4] = min(255, acc[i * 3] * 120);
-    spill[i * 4 + 1] = min(255, acc[i * 3 + 1] * 120);
-    spill[i * 4 + 2] = min(255, acc[i * 3 + 2] * 120);
-    spill[i * 4 + 3] = phase[i] * 255;
+    spill[i * 4] = min(255, blur[i * 3] * 72);
+    spill[i * 4 + 1] = min(255, blur[i * 3 + 1] * 72);
+    spill[i * 4 + 2] = min(255, blur[i * 3 + 2] * 72);
+    spill[i * 4 + 3] = ph2[i] * 255;
   }
   return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, spill, fish: new Float32Array(fish), mantas: new Float32Array(mantas), snow };
 }
@@ -477,10 +493,10 @@ function meshChunk(sd, sub = 2, det = sub > 2, style = 0) {
     const q = qRand(), l = hypot(q[0], q[1], q[2]) || 1;
     planes.push([q[0] / l, q[1] / l, q[2] / l, rr(lo, hi)]);
   };
-  const lo = style === 1 ? 0.58 : style === 3 ? 0.36 : 0.46;
-  const hi = style === 1 ? 0.92 : style === 3 ? 0.7 : 0.78;
+  const lo = style === 1 ? 0.5 : style === 3 ? 0.36 : 0.46;
+  const hi = style === 1 ? 0.74 : style === 3 ? 0.7 : 0.78;
   for (let i = 0; i < npl; i++) add(lo, hi);
-  for (let i = 0; i < (style === 3 ? 3 : 1); i++) add(0.2, 0.38);
+  for (let i = 0; i < (style === 1 ? 5 : style === 3 ? 3 : 2); i++) add(0.14, 0.34);
   const sx = style === 2 ? 1.85 : style === 1 ? 1.55 : 1.08;
   const sy = style === 1 ? 0.3 : style === 2 ? 0.48 : style === 3 ? 0.82 : 0.7;
   const sz = style === 2 ? 0.6 : style === 1 ? 1.2 : 0.92;
