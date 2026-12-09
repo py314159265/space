@@ -42,6 +42,7 @@
   const art = {};
   let wingClock = 0;
   let shoreEdge = null;
+  let sandEdge = null;
   let wetGloss = null;
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
@@ -527,6 +528,26 @@
     bg.filter = "blur(22px)";
     bg.drawImage(src, 0, 0);
 
+    const wetSrc = document.createElement("canvas");
+    wetSrc.width = 256;
+    wetSrc.height = 96;
+    const wg0 = wetSrc.getContext("2d");
+    wg0.drawImage(art["tex-wetsand"], 0, 0, 256, 96);
+    wg0.globalCompositeOperation = "destination-in";
+    const wetMask = wg0.createLinearGradient(0, 0, 256, 0);
+    wetMask.addColorStop(0, "rgba(0,0,0,0.85)");
+    wetMask.addColorStop(0.35, "rgba(0,0,0,0.45)");
+    wetMask.addColorStop(0.7, "rgba(0,0,0,0.12)");
+    wetMask.addColorStop(1, "rgba(0,0,0,0)");
+    wg0.fillStyle = wetMask;
+    wg0.fillRect(0, 0, 256, 96);
+    sandEdge = document.createElement("canvas");
+    sandEdge.width = 256;
+    sandEdge.height = 96;
+    const sg2 = sandEdge.getContext("2d");
+    sg2.filter = "blur(18px)";
+    sg2.drawImage(wetSrc, 0, 0);
+
     wetGloss = document.createElement("canvas");
     wetGloss.width = 16;
     wetGloss.height = 64;
@@ -546,7 +567,6 @@
     if (!ready("tex-sand") || !ready("tex-wetsand") || !ready("tex-ocean")) return false;
     buildShoreEdges();
     const sand = art["tex-sand"];
-    const wet = art["tex-wetsand"];
     const ocean = art["tex-ocean"];
     const horizonY = h * 0.33;
     const drop = h * 0.86;
@@ -562,7 +582,7 @@
       const mid = w / 2;
       const xSea = mid + (shore - band) * s * spread;
       const xFeather = mid + (shore + band) * s * spread;
-      const xWet = mid + (shore + band + 0.7) * s * spread;
+      const xBlend = mid + (shore + band + 2.6) * s * spread;
       const xDry = mid + 7.2 * s * spread;
       const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
@@ -580,38 +600,39 @@
         const edgeY = Math.min(80, (srcY * 0.15) | 0);
         ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, xSea, y, xFeather - xSea, step + 1);
       }
-      if (xWet > xFeather + 1 && sandFade > 0.02) {
+      if (xDry > xSea && sandFade > 0.02) {
         ctx.globalAlpha = sandFade;
-        ctx.drawImage(wet, 0, srcY, 512, 4, xFeather, y, xWet - xFeather, step + 1);
-        if (wetGloss) {
-          ctx.globalAlpha = sandFade * 0.8;
-          ctx.drawImage(wetGloss, 0, 0, 16, 64, xFeather, y, xWet - xFeather, step + 1);
-        }
-      }
-      if (xDry > xWet && sandFade > 0.02) {
-        ctx.globalAlpha = sandFade;
-        ctx.drawImage(sand, 0, srcY, 512, 4, xWet, y, xDry - xWet, step + 1);
+        ctx.drawImage(sand, 0, srcY, 512, 4, xSea, y, xDry - xSea, step + 1);
         ctx.globalAlpha = sandFade * (1 - sandFade) * 1.05;
         ctx.fillStyle = horizonSand;
-        ctx.fillRect(xWet, y, xDry - xWet, step + 1);
+        ctx.fillRect(xSea, y, xDry - xSea, step + 1);
+      }
+      if (sandEdge && xBlend > xSea + 1 && sandFade > 0.02) {
+        ctx.globalAlpha = sandFade * 0.9;
+        const edgeY = Math.min(80, (srcY * 0.15) | 0);
+        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xSea, y, xBlend - xSea, step + 1);
+        if (wetGloss) {
+          ctx.globalAlpha = sandFade * 0.35;
+          ctx.drawImage(wetGloss, 0, 0, 16, 64, xSea, y, (xBlend - xSea) * 0.4, step + 1);
+        }
       }
     }
     ctx.globalAlpha = 1;
     for (let layer = 0; layer < 3; layer++) {
       const reach = 0.12 + washAmount(layer * 0.31) * (0.55 + layer * 0.12);
-      ctx.beginPath();
-      let moved = false;
-      for (let i = 0; i < 22; i++) {
-        const z = 0.55 + i * 0.7;
-        const wobble = Math.sin(time * 1.6 + z * 1.3 + layer) * 0.03;
-        const p = proj(shore + 0.05 + reach + wobble, 0, z);
-        if (p.sy < horizonY + 6) continue;
-        if (!moved) { ctx.moveTo(p.sx, p.sy); moved = true; }
-        else ctx.lineTo(p.sx, p.sy);
+      ctx.strokeStyle = `rgba(255,255,255,${0.14 + layer * 0.05})`;
+      ctx.lineWidth = layer === 0 ? 3.5 : 1.6;
+      for (let i = 0; i < 18; i += 2) {
+        const z0 = 0.7 + i * 0.8;
+        const z1 = z0 + 0.55;
+        const p0 = proj(shore + reach + Math.sin(time * 1.7 + z0 * 2.2 + layer) * 0.08, 0, z0);
+        const p1 = proj(shore + reach + Math.sin(time * 1.7 + z1 * 2.2 + layer) * 0.08, 0, z1);
+        if (p0.sy < horizonY + 10 || p1.sy < horizonY + 10) continue;
+        ctx.beginPath();
+        ctx.moveTo(p0.sx, p0.sy);
+        ctx.lineTo(p1.sx, p1.sy);
+        ctx.stroke();
       }
-      ctx.strokeStyle = `rgba(255,255,255,${0.1 + layer * 0.05})`;
-      ctx.lineWidth = layer === 0 ? 5 : 2;
-      ctx.stroke();
     }
     ctx.fillStyle = "rgba(210, 230, 228, 0.1)";
     ctx.beginPath();
@@ -631,21 +652,6 @@
       ctx.lineTo(p.sx, p.sy);
     }
     if (sheet) ctx.fill();
-    ctx.strokeStyle = "rgba(90, 60, 30, 0.16)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const laneX of [-0.5, 0.5]) {
-      let laneMoved = false;
-      for (let i = 0; i < 8; i++) {
-        const z = 0.8 + i * 1.15;
-        if (z > 9) continue;
-        const p = proj(laneX, 0, z);
-        if (p.sy < horizonY + h * 0.08) continue;
-        if (!laneMoved) { ctx.moveTo(p.sx, p.sy); laneMoved = true; }
-        else ctx.lineTo(p.sx, p.sy);
-      }
-    }
-    ctx.stroke();
     return true;
   }
   function drawGround() {
@@ -860,10 +866,18 @@
     const bodyP = proj(x, y, z);
     const divingSprite = img === art["gull-dive"];
     const closeness = divingSprite ? Math.max(0, Math.min(1, (CRUISE - y) / (CRUISE - 0.16))) : 0;
-    const span = Math.min(w * 0.74, h * 0.42) * (1 + closeness * 0.22);
-    const aspect = img.naturalWidth / img.naturalHeight;
-    const dw = span;
-    const dh = dw / aspect;
+    const span = Math.min(w * 0.74, h * 0.42);
+    const up = art["gull-up"];
+    let dw;
+    let dh;
+    if (divingSprite && up && up.naturalWidth) {
+      const upHeight = span * (up.naturalHeight / up.naturalWidth);
+      dh = upHeight * (1 + closeness * 0.12);
+      dw = dh * (img.naturalWidth / img.naturalHeight);
+    } else {
+      dw = span;
+      dh = dw * (img.naturalHeight / img.naturalWidth);
+    }
     const lift = Math.min(1.2, 1.05 / (0.55 + y * 0.38));
     const roll = divingSprite ? 0 : (player.lane - player.x) * 0.35;
     ctx.save();
@@ -875,9 +889,14 @@
     ctx.fill();
     ctx.restore();
     ctx.save();
-    ctx.translate(bodyP.sx, bodyP.sy + closeness * Math.min(42, h * 0.05));
+    ctx.translate(bodyP.sx, bodyP.sy);
     if (mode === "over") ctx.rotate(player.crashT * 4);
-    ctx.drawImage(img, -dw / 2, -dh * 0.48, dw, dh);
+    let drawTop = -dh * 0.48;
+    if (divingSprite) {
+      const bottom = h - bodyP.sy - 10;
+      if (drawTop + dh > bottom) drawTop = bottom - dh;
+    }
+    ctx.drawImage(img, -dw / 2, drawTop, dw, dh);
     ctx.restore();
     return true;
   }
