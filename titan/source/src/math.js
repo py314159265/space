@@ -192,6 +192,16 @@ class Mesh {
   }
 }
 
+// one vertex per corner, so each triangle keeps its own face normal
+function facet(mesh) {
+  const m = new Mesh(), P = mesh.p, I = mesh.i;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    m.tri(m.v(P[a], P[a + 1], P[a + 2]), m.v(P[b], P[b + 1], P[b + 2]), m.v(P[c], P[c + 1], P[c + 2]));
+  }
+  return m;
+}
+
 // icosphere with shared vertices
 function icosphere(sub, fn) {
   const m = new Mesh(), t = (1 + sqrt(5)) / 2;

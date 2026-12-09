@@ -81,7 +81,21 @@ function makeWorld(D, T, flyPts, POSES) {
   const glint = (...a) => { nth++ % THIN || glints.push(...a); };
   const solids = []; // per mesh id: arrays of 12 floats
   const props = Array.from({ length: 6 }, () => Array.from({ length: nCells }, () => []));
-  const solid = (mesh, x, y, z, sc, q, mat, seed, ts = 1, bob = 0) => { (mesh > 3 && mesh < 10 ? props[mesh - 4][cellOf(x, z)] : (solids[mesh] ||= [])).push(x, y, z, sc, q[0], q[1], q[2], q[3], mat, seed, ts, bob); };
+  const spills = [];
+  const f32b = new Float32Array(1);
+  const f32 = (x) => { f32b[0] = x; return f32b[0]; };
+  const hs32 = (x) => fract(Math.sin(f32(x) * 127.1) * 43758.5453);
+  // same test as the rock shader: about one rock in six
+  const noteGlow = (x, z, sc, sd) => {
+    if (sc < 0.35 || fract(f32(f32(sd) * 7)) <= 0.834) return;
+    const gh = hs32(sd * 5.2);
+    const col = gh > 0.66 ? [0.5, 0.32, 0.78] : gh > 0.33 ? [0.28, 0.62, 0.32] : [0.18, 0.62, 0.66];
+    spills.push(x, z, 0.65 + sc * 0.8, col[0], col[1], col[2], fract(sd * 40 / TAU));
+  };
+  const solid = (mesh, x, y, z, sc, q, mat, seed, ts = 1, bob = 0) => {
+    (mesh > 3 && mesh < 10 ? props[mesh - 4][cellOf(x, z)] : (solids[mesh] ||= [])).push(x, y, z, sc, q[0], q[1], q[2], q[3], mat, seed, ts, bob);
+    if (mat === 1) noteGlow(x, z, sc, seed);
+  };
   const chunks = Array.from({ length: NCHUNK }, () => Array.from({ length: nCells }, () => []));
   const glints = [];
   const rel = (i, f, r) => { const p = POSES[i]; let fx = p[3] - p[0], fz = p[5] - p[2]; const l = hypot(fx, fz); fx /= l; fz /= l; return [p[0] + fx * f - fz * r, p[2] + fz * f + fx * r]; };
@@ -298,7 +312,9 @@ function makeWorld(D, T, flyPts, POSES) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2], ny = T.wn[k + 1];
     if (hypot(x, z) > 172 || y > -3 || (ny > 0.8 && rnd() < 0.6) || nearFly(x, y, z, 3.5)) continue;
     const sc = (0.35 + 2.1 * pow(rnd(), 2.6)) * (ny > 0.8 ? 0.5 : 1), q = qRand();
-    chunks[(sc > 1.15 ? 3 : 0) + (rnd() * 3 | 0)][cellOf(x, z)].push(x - T.wn[k] * sc * 0.3, y - ny * sc * 0.3, z - T.wn[k + 2] * sc * 0.3, sc, q[0], q[1], q[2], q[3], 1, rnd(), sc > 1.15 ? 0 : 96, 0);
+    const sd = rnd();
+    chunks[(sc > 1.15 ? 3 : 0) + (rnd() * 3 | 0)][cellOf(x, z)].push(x - T.wn[k] * sc * 0.3, y - ny * sc * 0.3, z - T.wn[k + 2] * sc * 0.3, sc, q[0], q[1], q[2], q[3], 1, sd, sc > 1.15 ? 0 : 96, 0);
+    noteGlow(x, z, sc, sd);
   }
   rseed(11);
   for (let i = 0; i < 170000; i++) { // pebbles and rubble on the sea floor
@@ -314,12 +330,14 @@ function makeWorld(D, T, flyPts, POSES) {
   // a small mixed cluster so the glowing minority has neighbours of the other two stones
   {
     const rx = -22, rz = -92, ry = gy(rx, rz);
-    const seeds = [0.122, 0.05, 0.265, 0.4, 0.6, 0.77];
-    const scales = [1.5, 0.55, 0.9, 0.4, 1.15, 0.7];
+    const seeds = [0.05, 0.265, 0.4, 0.6, 0.77, 0.91];
+    const scales = [0.7, 0.55, 1.15, 0.45, 0.9, 0.6];
+    // seed 0.122 is in the glowing sixth; this one is the close-up
+    solid(6, rx, ry - 0.4, rz, 1.45, qMul(qAxis(0, 1, 0, 2.4), qAxis(1, 0, 0, 0.35)), 1, 0.122, 1, 0);
     rseed(15);
     for (let i = 0; i < 6; i++) {
-      const a = rnd() * TAU, rad = rr(0.15, 2.4);
-      solid(i % 6, rx + cos(a) * rad, ry - scales[i] * rr(0.05, 0.35), rz + sin(a) * rad, scales[i], qRand(), 1, seeds[i], 1, 0);
+      const a = rnd() * TAU, rad = 1.7 + rnd() * 1.5;
+      solid(i % 6, rx + cos(a) * rad, ry - scales[i] * rr(0.15, 0.4), rz + sin(a) * rad, scales[i], qRand(), 1, seeds[i], 1, 0);
     }
   }
   // tumbled boulders in front of viewpoint 4, where the barrel sponges stood
@@ -422,32 +440,56 @@ function makeWorld(D, T, flyPts, POSES) {
     for (let c = 0; c < nCells; c++) { const a = L[c]; for (let i = 0; i < a.length; i += 12) { for (let j = 0; j < 12; j++) data[k++] = a[i + j]; lo[c] = min(lo[c], a[i + 1] - 3); hi[c] = max(hi[c], a[i + 1] + 3); } }
     return { data, n, start, lo, hi };
   };
-  return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, fish: new Float32Array(fish), mantas: new Float32Array(mantas), snow };
+  // soft pools of crack-light on the seabed, one texel per 0.75 m
+  const SW = 512, acc = new Float32Array(SW * SW * 3), phase = new Float32Array(SW * SW), best = new Float32Array(SW * SW);
+  for (let s = 0; s < spills.length; s += 7) {
+    const x = spills[s], z = spills[s + 1], rad = spills[s + 2], cr = spills[s + 3], cg = spills[s + 4], cb = spills[s + 5], ph = spills[s + 6];
+    const cx = (x + 192) / 384 * SW, cz = (z + 192) / 384 * SW, rpx = rad / 384 * SW;
+    const x0 = max(0, floor(cx - rpx)), x1 = min(SW - 1, floor(cx + rpx + 1)), z0 = max(0, floor(cz - rpx)), z1 = min(SW - 1, floor(cz + rpx + 1));
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      const d = hypot(i + 0.5 - cx, j + 0.5 - cz) / rpx;
+      if (d >= 1) continue;
+      const w = (1 - d) * (1 - d);
+      const o = (i + SW * j) * 3, k = i + SW * j;
+      acc[o] += cr * w; acc[o + 1] += cg * w; acc[o + 2] += cb * w;
+      if (w > best[k]) { best[k] = w; phase[k] = ph; }
+    }
+  }
+  const spill = new Uint8Array(SW * SW * 4);
+  for (let i = 0; i < SW * SW; i++) {
+    spill[i * 4] = min(255, acc[i * 3] * 120);
+    spill[i * 4 + 1] = min(255, acc[i * 3 + 1] * 120);
+    spill[i * 4 + 2] = min(255, acc[i * 3 + 2] * 120);
+    spill[i * 4 + 3] = phase[i] * 255;
+  }
+  return { gy, glints: new Float32Array(glints), chunks: chunks.map(packC), props: props.map(packC), big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), solids: { data: new Float32Array(sol.data), ranges: sol.ranges }, bubbles: new Float32Array(bubbles), volD, gm, spill, fish: new Float32Array(fish), mantas: new Float32Array(mantas), snow };
 }
 const fract = (x) => x - floor(x);
 
 // ---------------------------------------------------------------- procedural meshes
 function meshChunk(sd, sub = 2, det = sub > 2, style = 0) {
   if (LV > 1 && sub > 1) sub--; // Low: a quarter of the triangles
-  rseed(100 + sd);
-  // 0 lumpy boulder, 1 flat slab, 2 elongated cobble, 3 angular fracture
-  const npl = style === 3 ? 7 : 4;
-  const pl = [];
-  for (let i = 0; i < npl; i++) {
-    const q = qRand(); pl.push([q[0], q[1], q[2], rr(style === 3 ? 0.48 : 0.72, style === 3 ? 0.82 : 0.98)]);
-    const l = hypot(q[0], q[1], q[2]) || 1; pl[i][0] /= l; pl[i][1] /= l; pl[i][2] /= l;
-  }
-  const sx = style === 2 ? 1.75 : style === 1 ? 1.4 : 1;
-  const sy = style === 1 ? 0.28 : style === 2 ? 0.62 : 0.74;
-  const sz = style === 2 ? 0.7 : style === 1 ? 1.05 : 1;
-  const amp = style === 3 ? 0.28 : 0.95;
-  const ox = (fbm(sd, 1.7, 0.3, 2) - 0.5) * 0.45, oy = (fbm(sd + 2, 0.4, 1.1, 2) - 0.5) * 0.2, oz = (fbm(0.2, sd, 2.4, 2) - 0.5) * 0.45;
-  return icosphere(sub, (x, y, z) => {
-    let r = 1 + (fbm(x * 1.6 + sd, y * 1.6, z * 1.6, 2) - 0.5) * amp + (det ? (fbm(x * 4 + sd, y * 4, z * 4, 2) - 0.5) * 0.22 : 0);
-    let px = x * r * sx + ox, py = y * r * sy + oy, pz = z * r * sz + oz;
-    for (const p of pl) { const d = px * p[0] + py * p[1] + pz * p[2] - p[3]; if (d > 0) { px -= p[0] * d; py -= p[1] * d; pz -= p[2] * d; } }
+  rseed(100 + sd + style * 17);
+  // 0 wedge, 1 slab, 2 elongated cobble, 3 shattered chunk. Planar cuts, then one normal per face.
+  const npl = [8, 5, 7, 11][style] || 8;
+  const planes = [];
+  const add = (lo, hi) => {
+    const q = qRand(), l = hypot(q[0], q[1], q[2]) || 1;
+    planes.push([q[0] / l, q[1] / l, q[2] / l, rr(lo, hi)]);
+  };
+  const lo = style === 1 ? 0.58 : style === 3 ? 0.36 : 0.46;
+  const hi = style === 1 ? 0.92 : style === 3 ? 0.7 : 0.78;
+  for (let i = 0; i < npl; i++) add(lo, hi);
+  for (let i = 0; i < (style === 3 ? 3 : 1); i++) add(0.2, 0.38);
+  const sx = style === 2 ? 1.85 : style === 1 ? 1.55 : 1.08;
+  const sy = style === 1 ? 0.3 : style === 2 ? 0.48 : style === 3 ? 0.82 : 0.7;
+  const sz = style === 2 ? 0.6 : style === 1 ? 1.2 : 0.92;
+  const m = icosphere(sub, (x, y, z) => {
+    let px = x * sx, py = y * sy, pz = z * sz;
+    for (const p of planes) { const d = px * p[0] + py * p[1] + pz * p[2] - p[3]; if (d > 0) { px -= p[0] * d; py -= p[1] * d; pz -= p[2] * d; } }
     return [px, py, pz];
   });
+  return facet(m);
 }
 function meshLathe(prof, seg, lump, ribs = 0) {
   const m = new Mesh(), rings = [];

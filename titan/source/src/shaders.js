@@ -290,6 +290,7 @@ fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz,
 
 // ---------------------------------------------------------------- solid meshes (terrain, rocks, set pieces, sponges, coral)
 const W_SOLID = S_B + /*wgsl*/`
+@group(0) @binding(9) var tS: texture_2d<f32>;
 struct VI { @location(0) p: vec3f, @location(1) n: vec4f, @location(2) a: vec4f, @location(3) b: vec4f, @location(4) c: vec4f };
 struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) op: vec3f, @location(3) on: vec3f,
   @location(4) @interpolate(flat) m: vec4f, @location(5) @interpolate(flat) q: vec4f, @location(6) ao: f32 };
@@ -316,6 +317,21 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let a = x.rg * 2. - 1.; let b = y.rg * 2. - 1.; let c = z.rg * 2. - 1.;
   o.n = vec3f(0., a.y, a.x) * w.x + vec3f(b.x, 0., b.y) * w.y + vec3f(c.x, c.y, 0.) * w.z;
   return o;
+}
+fn vein(p: vec3f, sd: f32) -> f32 {
+  let q = p * (3.2 + hs(sd) * 2.6);
+  let c = floor(q);
+  let f = fract(q);
+  var d1 = 9.;
+  var d2 = 9.;
+  for (var j = 0; j < 27; j++) {
+    let id = vec3f(f32(j % 3), f32((j / 3) % 3), f32(j / 9)) - 1.;
+    let h = hs(dot(c + id, vec3f(127.1, 311.7, 74.7)) + sd * 19.2);
+    let r = vec3f(h, hs(h * 91.7), hs(h * 47.1));
+    let d = length(id + r - f);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+  }
+  return ss(.018, .004, d2 - d1);
 }
 @fragment fn fs(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   let mat = i32(i.m.x + .5); let sd = i.m.y; let fl_ = select(-1., 1., ff);
@@ -384,27 +400,28 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     emi = alb * .035; flu = .85; gloss = .25; bump = 1.5;
   }
   if (mat == 1) {
-    // Loose rocks: ice, tholin, or veined stone. A minority carry a faint self-lit crack.
+    // Loose rocks: ice, tholin, or veined stone. Facets stay crisp. About one in six has hairline cracks.
     let kind = hs(sd * 17.13);
-    let crack = pow(ss(.12, .0, abs(fract(i.op.y * .55 + i.op.x * .13 + sk.a * .4) - .5)), 1.6);
+    let crack = vein(i.op, sd);
     if (kind < .34) {
       alb = mix(vec3f(.5, .56, .6), vec3f(.28, .32, .36), sat(B.h));
-      alb = mix(alb, vec3f(.1, .12, .14), crack * .65);
-      gloss = .42; bump = .35;
+      gloss = .42;
     } else if (kind < .72) {
       alb = mix(vec3f(.05, .03, .018), vec3f(.13, .07, .035), A.c);
-      gloss = .04; bump = .65;
+      gloss = .04;
     } else {
       alb = mix(vec3f(.2, .16, .12), vec3f(.38, .3, .2), B.c);
-      alb = mix(alb, vec3f(.52, .48, .38), crack * .45);
-      gloss = .16; bump = .5;
+      alb = mix(alb, vec3f(.55, .5, .4), crack * .35);
+      gloss = .16;
     }
-    if (fract(sd * 7.) > .84) {
+    alb = mix(alb, alb * .22, crack);
+    bump = .04;
+    if (fract(sd * 7.) > .834) {
       let gh = hs(sd * 5.2);
       var gc = vec3f(.18, .62, .66);
       if (gh > .66) { gc = vec3f(.5, .32, .78); } else if (gh > .33) { gc = vec3f(.28, .62, .32); }
-      let pulse = .75 + .25 * sin(g.cam.w * .15 + sd * 36.);
-      emi = gc * (crack * .55 + ss(.5, .78, sk.b) * .22) * pulse;
+      let pulse = .62 + .38 * sin(g.cam.w * .22 + sd * 40.);
+      emi = gc * crack * .95 * pulse;
     }
   }
   if (mat == 0) { bump = .22; }
@@ -420,10 +437,16 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let dl = E * ndl * (.10 + mix(vec3f(.33), ca, ss(.1, .45, dot(n0, L))) * 2.5);
   let rockGlow = select(vec3f(0.), emi, mat == 1);
   var c = alb * (dl + am) + (emi - rockGlow) + alb * flu * dot(dl + am, vec3f(.55, .32, .08));
+  var spill = vec3f(0.);
+  if (mat == 0) {
+    let sp = textureSampleLevel(tS, sC, i.wp.xz / 384. + .5, 0.);
+    let pulse = .78 + .22 * sin(g.cam.w * .22 + sp.a * 6.2831853);
+    spill = sp.rgb * pulse * (.35 + .65 * sat(n0.y));
+  }
   let H = normalize(V + L);
   c += E * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
   c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
-  return fin(fog(c, i.wp, z) + rockGlow);
+  return fin(fog(c, i.wp, z) + rockGlow + spill);
 }
 `;
 
