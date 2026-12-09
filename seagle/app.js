@@ -4,10 +4,11 @@
   const SOUND_KEY = "seagle-sound";
   const FOCAL = 2.35;
   const CRUISE = 1.55;
+  const PLAYER_Z = 0.92;
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
-  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave"]);
-  const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull", "spray"]);
+  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave", "spray"]);
+  const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull"]);
   const SNACK = new Set(["crab", "fries", "golden"]);
 
   const canvas = document.getElementById("c");
@@ -31,6 +32,8 @@
   let shake = 0;
   let soundOn = false;
   let actx = null;
+  let master = null;
+  let lastPickupAt = 0;
   const ents = [];
   const bits = [];
   const pops = [];
@@ -49,7 +52,7 @@
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
   let edgesReady = false;
-  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other"];
+  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel"];
   let lastMineAt = 0;
 
   function resize() {
@@ -79,59 +82,104 @@
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       actx = new Ctx();
+      master = actx.createGain();
+      master.gain.value = 0.7;
+      const comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 10;
+      comp.ratio.value = 8;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.14;
+      master.connect(comp);
+      comp.connect(actx.destination);
     }
     if (actx.state === "suspended") actx.resume().catch(() => {});
     return actx;
   }
-  function tone(freq, dur, type, gain) {
+  function tone(freq, dur, type, peak) {
     if (!soundOn) return;
     try {
       const a = ac();
-      if (!a) return;
+      if (!a || !master) return;
+      const t0 = a.currentTime + 0.01;
+      const attack = 0.008;
+      const release = 0.01;
+      const tEnd = t0 + Math.max(dur, attack + release);
       const o = a.createOscillator();
       const g = a.createGain();
       o.type = type;
-      o.frequency.setValueAtTime(freq, a.currentTime);
-      g.gain.setValueAtTime(gain, a.currentTime);
-      g.gain.linearRampToValueAtTime(0.0001, a.currentTime + dur);
+      o.frequency.setValueAtTime(freq, t0);
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + attack);
+      g.gain.linearRampToValueAtTime(0, tEnd);
       o.connect(g);
-      g.connect(a.destination);
-      o.start();
-      o.stop(a.currentTime + dur + 0.02);
+      g.connect(master);
+      o.start(t0);
+      o.stop(tEnd + 0.02);
     } catch (err) { /* audio is optional */ }
   }
   function swoosh() {
     if (!soundOn) return;
     try {
       const a = ac();
-      if (!a) return;
-      const n = Math.floor(a.sampleRate * 0.12);
+      if (!a || !master) return;
+      const dur = 0.12;
+      const n = Math.floor(a.sampleRate * dur);
       const buf = a.createBuffer(1, n, a.sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const attackN = Math.max(1, Math.floor(a.sampleRate * 0.008));
+      for (let i = 0; i < n; i++) {
+        const rise = i < attackN ? i / attackN : 1;
+        data[i] = (Math.random() * 2 - 1) * rise * (1 - i / n);
+      }
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += data[i];
+      const mean = sum / n;
+      for (let i = 0; i < n; i++) data[i] -= mean;
+      data[0] = 0;
+      data[n - 1] = 0;
       const src = a.createBufferSource();
       src.buffer = buf;
       const g = a.createGain();
       const filter = a.createBiquadFilter();
       filter.type = "highpass";
-      filter.frequency.value = 900;
-      g.gain.setValueAtTime(0.08, a.currentTime);
-      g.gain.linearRampToValueAtTime(0.0001, a.currentTime + 0.12);
+      filter.frequency.setValueAtTime(900, a.currentTime + 0.01);
+      const t0 = a.currentTime + 0.01;
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(0.04, t0 + 0.008);
+      g.gain.linearRampToValueAtTime(0, t0 + dur);
       src.connect(filter);
       filter.connect(g);
-      g.connect(a.destination);
-      src.start();
+      g.connect(master);
+      src.start(t0);
+      src.stop(t0 + dur + 0.02);
     } catch (err) { /* audio is optional */ }
+  }
+  function pickupOk() {
+    const now = performance.now();
+    if (now - lastPickupAt < 60) return false;
+    lastPickupAt = now;
+    return true;
   }
   const sfx = {
     flap() { swoosh(); },
     lane() { tone(520, 0.06, "square", 0.03); },
-    crab() { tone(440, 0.07, "square", 0.05); tone(660, 0.1, "square", 0.04); },
-    chip() { tone(620, 0.06, "triangle", 0.06); tone(880, 0.12, "triangle", 0.05); },
+    crab() {
+      if (!pickupOk()) return;
+      tone(440, 0.07, "square", 0.02);
+      tone(660, 0.1, "square", 0.016);
+    },
+    chip() {
+      if (!pickupOk()) return;
+      tone(620, 0.06, "triangle", 0.022);
+      tone(880, 0.12, "triangle", 0.018);
+    },
     squawk() {
-      tone(920, 0.07, "sawtooth", 0.045);
-      setTimeout(() => tone(1480, 0.06, "square", 0.035), 60);
-      setTimeout(() => tone(1100, 0.08, "sawtooth", 0.03), 120);
+      tone(920, 0.09, "sawtooth", 0.018);
+      setTimeout(() => tone(1480, 0.08, "square", 0.012), 70);
+      setTimeout(() => tone(1100, 0.1, "sawtooth", 0.01), 140);
     },
     mine() {
       if (!soundOn) return;
@@ -152,8 +200,11 @@
         say.speak(utter);
       } catch (err) { /* squawk already played */ }
     },
-    gold() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, "triangle", 0.05), i * 70)); },
-    crash() { tone(180, 0.22, "sawtooth", 0.06); swoosh(); },
+    gold() {
+      if (!pickupOk()) return;
+      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.14, "triangle", 0.02), i * 80));
+    },
+    crash() { tone(180, 0.24, "sawtooth", 0.04); swoosh(); },
   };
 
   function setSound(on) {
@@ -234,7 +285,18 @@
     paintBestLine($("best-start"));
   }
 
+  function artSettled() {
+    return ART_NAMES.every((name) => art[name] !== undefined);
+  }
+  function paintPlay() {
+    const btn = $("play");
+    if (!btn) return;
+    const go = artSettled();
+    btn.disabled = !go;
+    btn.textContent = go ? "Fly" : "Loading";
+  }
   function begin() {
+    if (!artSettled()) return;
     resetRun();
     mode = "play";
     show("hud");
@@ -300,13 +362,13 @@
     if (roll < 0.07) { take("golden"); return; }
     if (roll < 0.16) { ents.push(ent(zAbs, -1, "wave")); return; }
     if (roll < 0.34) {
-      take(pick(["kite", "ball", "tower", "flag", "drone", "gull", "spray"]));
+      take(pick(["kite", "ball", "tower", "flag", "drone", "gull"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
     if (roll < 0.58) {
-      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel"]));
-      if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone", "spray"]));
+      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel", "spray"]));
+      if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
@@ -378,8 +440,8 @@
     return diving();
   }
   function waveX(z) {
-    const t = Math.max(0, Math.min(1, (11 - z) / 10));
-    return -1 + t * 2;
+    const t = Math.max(0, Math.min(1, (9 - z) / 7));
+    return -1.2 + t * 0.7;
   }
 
   function update(dt) {
@@ -434,8 +496,9 @@
         continue;
       }
       if (e.resolved || e.z > 1.45 || e.z < 0.62) continue;
-      const ex = e.kind === "wave" ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
-      const reach = e.kind === "wave" ? 0.58 : 0.46;
+      const water = e.kind === "wave" || e.kind === "spray";
+      const ex = water ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
+      const reach = water ? 0.58 : 0.46;
       if (Math.abs(ex - player.x) > reach) continue;
       if (!SNACK.has(e.kind) && hazardHits(e.kind)) {
         e.resolved = true;
@@ -447,13 +510,13 @@
           umbrella: "An umbrella was waiting on the sand.",
           head: "That was someone's head.",
           wave: "The wash splashed the dive.",
+          spray: "Dove into the spray.",
           kite: "A kite string crossed the glide.",
           ball: "A beach ball was in the air.",
           tower: "The lifeguard tower needs a climb.",
           flag: "A flagpole stood in the lane.",
           drone: "A drone hovered in the lane.",
           gull: "Another gull had that air.",
-          spray: "Wave spray reached the glide.",
         };
         finish(names[e.kind] || "The beach won.");
         return;
@@ -662,7 +725,8 @@
       const xWet0 = mid + (edge + 0.05) * s * spread;
       const xWet1 = mid + (dry + 1.15) * s * spread;
       const xRight = mid + 7.2 * s * spread;
-      const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
+      const far = z > 2.2 ? Math.min(1, (z - 2.2) / 8) : 0;
+      const src = ((distance * 42 + z * 42 + time * far * 48) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
       if (y < horizonY) continue;
       const seaFade = smooth01((y - horizonY - 5) / (h * 0.38));
@@ -696,6 +760,23 @@
           ctx.globalAlpha = seaFade * 0.85;
           ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step + 1);
         }
+        if (z > 2.2) {
+          const contrast = seaFade * (0.22 + 0.78 * Math.min(1, (y - horizonY) / (h * 0.16)));
+          const flap = Math.sin(time * 1.5 + z * 0.33);
+          const crest = 0.5 + 0.5 * Math.sin(z * 0.48 - time * (0.42 + far * 0.85) + flap);
+          let alpha = 0;
+          let tint = "rgb(198, 228, 214)";
+          if (crest > 0.64) alpha = (crest - 0.64) * 2.1 * contrast;
+          else if (crest < 0.32) {
+            alpha = (0.32 - crest) * 1.7 * contrast * 0.85;
+            tint = "rgb(12, 62, 68)";
+          }
+          if (alpha > 0.03) {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = tint;
+            ctx.fillRect(0, y, xOff, step + 1);
+          }
+        }
       }
       if (shoreEdge && xFeather1 > xSand0) {
         ctx.globalAlpha = Math.min(1, seaFade + 0.15);
@@ -709,6 +790,7 @@
       }
     }
     ctx.globalAlpha = 1;
+    drawFarOcean(horizonY);
     ctx.fillStyle = "rgba(206, 228, 220, 0.2)";
     ctx.beginPath();
     let sheet = false;
@@ -726,27 +808,84 @@
       ctx.lineTo(p.sx, p.sy);
     }
     if (sheet) ctx.fill();
+    ctx.save();
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    for (let layer = 0; layer < 3; layer++) {
-      const inset = (layer - 1) * 0.045;
-      for (let i = 0; i < 28; i++) {
-        const z0 = 0.3 + i * 0.5;
-        const z1 = z0 + 0.5;
-        const p0 = proj(shoreAt(z0) + inset, 0, z0);
-        const p1 = proj(shoreAt(z1) + inset, 0, z1);
+    for (let i = 0; i < 16; i++) {
+      const z0 = 0.7 + i * 0.72;
+      const gate = Math.sin(z0 * 8.6 + 0.4) * 0.5 + 0.5;
+      if (gate < 0.42) continue;
+      const z1 = z0 + 0.14 + gate * 0.16;
+      const drift = Math.sin(time * 1.2 + z0 * 2.6) * 0.025;
+      const p0 = proj(shoreAt(z0) + drift, 0, z0);
+      const p1 = proj(shoreAt(z1) + drift * 0.4, 0, z1);
+      if (p0.sy < horizonY + 10 || p1.sy < horizonY + 10) continue;
+      const towardCam = Math.min(1, Math.max(0, (z0 - 0.6) / 3.4));
+      const fromHorizon = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / 36);
+      const alpha = 0.028 * gate * (0.2 + 0.8 * towardCam) * fromHorizon;
+      if (alpha < 0.01) continue;
+      const s0 = FOCAL / (FOCAL + z0);
+      const wide = (7 + s0 * 18) * (0.6 + gate * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(p0.sx, p0.sy);
+      ctx.lineTo(p1.sx, p1.sy);
+      ctx.strokeStyle = `rgba(236, 246, 242, ${alpha * 0.45})`;
+      ctx.lineWidth = wide * 2.1;
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = wide * 0.55;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return true;
+  }
+  function drawFarOcean(horizonY) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let band = 0; band < 4; band++) {
+      const travel = (time * (0.28 + band * 0.035) + band * 0.23) % 1;
+      const off = 2.2 * (1 - travel);
+      for (let i = 0; i < 16; i++) {
+        const z0 = 1.6 + i * 0.95;
+        const z1 = z0 + 0.95;
+        const flap0 = Math.sin(time * 1.6 + z0 * 0.75 + band * 2.1) * 0.08;
+        const flap1 = Math.sin(time * 1.6 + z1 * 0.75 + band * 2.1) * 0.08;
+        const p0 = proj(shoreAt(z0) - off + flap0, 0, z0);
+        const p1 = proj(shoreAt(z1) - off + flap1, 0, z1);
         if (p0.sy < horizonY + 4 || p1.sy < horizonY + 4) continue;
-        const depth = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / 18);
-        const s0 = FOCAL / (FOCAL + z0);
+        if (p0.sx > w + 8 || p1.sx < -8) continue;
+        const depth = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / (h * 0.14));
+        const offshore = Math.min(1, Math.max(0, (z0 - 2.6) / 3.2));
+        const alpha = (0.14 + 0.42 * travel) * depth * offshore;
+        if (alpha < 0.03) continue;
         ctx.beginPath();
         ctx.moveTo(p0.sx, p0.sy);
         ctx.lineTo(p1.sx, p1.sy);
-        ctx.strokeStyle = `rgba(255,255,255,${(layer === 1 ? 0.28 : 0.14) * depth})`;
-        ctx.lineWidth = (layer === 1 ? 2.2 : 5) * (0.35 + s0 * 2.4);
+        ctx.strokeStyle = `rgba(226, 240, 232, ${alpha})`;
+        ctx.lineWidth = (1.1 + travel * 3.6) * (0.28 + depth);
         ctx.stroke();
       }
     }
-    return true;
+    for (let i = 0; i < 16; i++) {
+      const seed = i * 1.618;
+      const travel = (time * (0.18 + (i % 5) * 0.035) + seed) % 1;
+      const z = 14.2 - travel * 10.2;
+      const off = 0.4 + ((i * 37) % 100) / 100 * 2.15;
+      const p = proj(shoreAt(z) - off, 0, z);
+      if (p.sy < horizonY + 6 || p.sx < -6 || p.sx > w) continue;
+      const depth = Math.min(1, (p.sy - horizonY) / (h * 0.18));
+      const tw = Math.max(0, Math.sin(time * (2.1 + (i % 3) * 0.4) + seed * 8));
+      const alpha = tw * tw * (0.2 + 0.8 * depth) * 0.85;
+      if (alpha < 0.04) continue;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = i % 3 === 0 ? "rgb(255, 250, 232)" : "rgb(220, 238, 230)";
+      ctx.beginPath();
+      const rx = (1.4 + depth * 7) * (0.4 + tw);
+      ctx.ellipse(p.sx, p.sy, rx, Math.max(0.35, rx * 0.26), -0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   function drawGround() {
     const photo = drawBackdrop();
@@ -961,7 +1100,7 @@
     const divingSprite = img === art["gull-dive"];
     const closeness = divingSprite ? Math.max(0, Math.min(1, (CRUISE - y) / (CRUISE - 0.16))) : 0;
     const climb = !divingSprite && y > CRUISE ? Math.max(0, Math.min(1, (y - CRUISE) / (2.35 - CRUISE))) : 0;
-    const span = Math.min(w * 0.74, h * 0.42);
+    const span = gullSpan();
     const up = art["gull-up"];
     let dw;
     let dh;
@@ -1229,62 +1368,62 @@
 
   function drawCastle(e) {
     const base = proj(e.x, 0, e.z);
-    const top = proj(e.x, 0.55, e.z);
+    const top = proj(e.x, 0.42, e.z);
     const sc = unit(base.s);
     drawShadow(e.x, e.z, sc * 0.05);
     ctx.fillStyle = "#e7c27a";
-    ctx.fillRect(base.sx - sc * 0.42, top.sy, sc * 0.84, base.sy - top.sy);
-    ctx.fillRect(base.sx - sc * 0.5, top.sy - sc * 0.12, sc * 0.22, sc * 0.28);
-    ctx.fillRect(base.sx + sc * 0.28, top.sy - sc * 0.12, sc * 0.22, sc * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(base.sx - sc * 0.52, base.sy);
+    ctx.quadraticCurveTo(base.sx - sc * 0.58, top.sy + sc * 0.08, base.sx - sc * 0.2, top.sy);
+    ctx.lineTo(base.sx - sc * 0.2, top.sy - sc * 0.16);
+    ctx.lineTo(base.sx - sc * 0.06, top.sy - sc * 0.04);
+    ctx.lineTo(base.sx - sc * 0.06, top.sy - sc * 0.24);
+    ctx.lineTo(base.sx + sc * 0.08, top.sy - sc * 0.04);
+    ctx.lineTo(base.sx + sc * 0.08, top.sy - sc * 0.16);
+    ctx.lineTo(base.sx + sc * 0.22, top.sy);
+    ctx.quadraticCurveTo(base.sx + sc * 0.58, top.sy + sc * 0.08, base.sx + sc * 0.52, base.sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#c9a15c";
+    ctx.beginPath();
+    ctx.ellipse(base.sx, base.sy, sc * 0.1, sc * 0.16, 0, Math.PI, 0, true);
+    ctx.fill();
+    ctx.strokeStyle = "#8d6a45";
+    ctx.lineWidth = Math.max(1, sc * 0.03);
+    ctx.beginPath();
+    ctx.moveTo(base.sx, top.sy - sc * 0.24);
+    ctx.lineTo(base.sx, top.sy - sc * 0.46);
+    ctx.stroke();
     ctx.fillStyle = "#d4534a";
     ctx.beginPath();
-    ctx.moveTo(base.sx + sc * 0.18, top.sy - sc * 0.28);
-    ctx.lineTo(base.sx + sc * 0.18, top.sy - sc * 0.02);
-    ctx.lineTo(base.sx + sc * 0.34, top.sy - sc * 0.1);
+    ctx.moveTo(base.sx, top.sy - sc * 0.46);
+    ctx.lineTo(base.sx + sc * 0.16, top.sy - sc * 0.38);
+    ctx.lineTo(base.sx, top.sy - sc * 0.3);
     ctx.fill();
   }
 
   function drawBucket(e) {
-    const p = proj(e.x, 0.18, e.z);
-    const sc = unit(p.s);
+    const rim = proj(e.x, 0.28, e.z);
+    const foot = proj(e.x, 0, e.z);
+    const sc = unit(foot.s);
     drawShadow(e.x, e.z, sc * 0.04);
     ctx.fillStyle = "#3d8ec4";
-    rounded(p.sx - sc * 0.22, p.sy - sc * 0.28, sc * 0.44, sc * 0.36, sc * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(rim.sx - sc * 0.16, rim.sy);
+    ctx.lineTo(rim.sx + sc * 0.16, rim.sy);
+    ctx.lineTo(foot.sx + sc * 0.24, foot.sy);
+    ctx.lineTo(foot.sx - sc * 0.24, foot.sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#6eb4dc";
+    ctx.beginPath();
+    ctx.ellipse(rim.sx, rim.sy, sc * 0.18, sc * 0.055, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#f4efe4";
-    ctx.lineWidth = Math.max(1.5, sc * 0.05);
+    ctx.lineWidth = Math.max(1.5, sc * 0.045);
     ctx.beginPath();
-    ctx.arc(p.sx, p.sy - sc * 0.28, sc * 0.16, Math.PI, 0);
+    ctx.arc(rim.sx, rim.sy, sc * 0.14, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
-  }
-
-  function drawTowel(e) {
-    const a = proj(e.x - 0.28, 0.02, e.z + 0.15);
-    const b = proj(e.x + 0.28, 0.02, e.z - 0.15);
-    ctx.fillStyle = e.hue % 2 ? "#ef6f4d" : "#2a9d8f";
-    ctx.beginPath();
-    ctx.moveTo(a.sx, a.sy);
-    ctx.lineTo(b.sx, a.sy - 8);
-    ctx.lineTo(b.sx, b.sy);
-    ctx.lineTo(a.sx, b.sy + 6);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.7)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo((a.sx + b.sx) / 2, a.sy);
-    ctx.lineTo((a.sx + b.sx) / 2, b.sy);
-    ctx.stroke();
-  }
-
-  function drawChair(e) {
-    const seat = proj(e.x, 0.22, e.z);
-    const back = proj(e.x, 0.55, e.z);
-    const sc = unit(seat.s);
-    drawShadow(e.x, e.z, sc * 0.045);
-    ctx.fillStyle = "#f4efe4";
-    ctx.fillRect(seat.sx - sc * 0.28, back.sy, sc * 0.1, seat.sy - back.sy);
-    ctx.fillStyle = "#e07a4a";
-    ctx.fillRect(seat.sx - sc * 0.34, seat.sy - sc * 0.12, sc * 0.68, sc * 0.14);
   }
 
   function drawUmbrella(e) {
@@ -1321,15 +1460,9 @@
   }
 
   function drawKite(e) {
-    const p = proj(e.x, 1.45, e.z);
-    const foot = proj(e.x, 0, e.z);
+    const bob = Math.sin(time * 1.3 + e.zAbs) * 0.1;
+    const p = proj(e.x, 1.55 + bob, e.z);
     const sc = unit(p.s);
-    ctx.strokeStyle = "rgba(80, 60, 40, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(foot.sx, foot.sy);
-    ctx.lineTo(p.sx, p.sy);
-    ctx.stroke();
     ctx.fillStyle = e.hue % 2 ? "#f0b429" : "#d45d8c";
     ctx.beginPath();
     ctx.moveTo(p.sx, p.sy - sc * 0.34);
@@ -1337,55 +1470,35 @@
     ctx.lineTo(p.sx, p.sy + sc * 0.34);
     ctx.lineTo(p.sx - sc * 0.26, p.sy);
     ctx.fill();
-  }
-
-  function drawTower(e) {
-    const foot = proj(e.x, 0, e.z);
-    const deck = proj(e.x, 1.15, e.z);
-    const roof = proj(e.x, 1.7, e.z);
-    const sc = unit(foot.s);
-    ctx.strokeStyle = "#8d6a45";
-    ctx.lineWidth = Math.max(2, sc * 0.08);
+    ctx.strokeStyle = e.hue % 2 ? "#d45d8c" : "#3d6fbf";
+    ctx.lineWidth = Math.max(1.5, sc * 0.045);
     ctx.beginPath();
-    ctx.moveTo(foot.sx - sc * 0.28, foot.sy);
-    ctx.lineTo(deck.sx - sc * 0.22, deck.sy);
-    ctx.moveTo(foot.sx + sc * 0.28, foot.sy);
-    ctx.lineTo(deck.sx + sc * 0.22, deck.sy);
+    ctx.moveTo(p.sx, p.sy + sc * 0.34);
+    for (let i = 1; i <= 4; i++) {
+      ctx.lineTo(p.sx + Math.sin(time * 3 + i + e.zAbs) * sc * 0.1, p.sy + sc * (0.34 + i * 0.14));
+    }
     ctx.stroke();
-    ctx.fillStyle = "#f4efe4";
-    ctx.fillRect(deck.sx - sc * 0.36, deck.sy, sc * 0.72, roof.sy - deck.sy + sc * 0.05);
-    ctx.fillStyle = "#e25b3a";
-    ctx.beginPath();
-    ctx.moveTo(deck.sx - sc * 0.42, roof.sy + sc * 0.08);
-    ctx.lineTo(deck.sx, roof.sy - sc * 0.18);
-    ctx.lineTo(deck.sx + sc * 0.42, roof.sy + sc * 0.08);
-    ctx.fill();
   }
 
   function drawWave(e) {
     const x = waveX(e.z);
-    const z0 = e.z - 0.35;
-    const z1 = e.z + 0.55;
-    const a = proj(x - 0.55, 0.02, z0);
-    const b = proj(x + 0.55, 0.02, z0);
-    const c = proj(x + 0.48, 0.35, e.z);
-    const d = proj(x - 0.48, 0.35, e.z);
-    const e1 = proj(x + 0.55, 0.02, z1);
-    const f = proj(x - 0.55, 0.02, z1);
-    ctx.fillStyle = "rgba(90, 190, 220, 0.72)";
-    ctx.beginPath();
-    ctx.moveTo(a.sx, a.sy);
-    ctx.lineTo(b.sx, b.sy);
-    ctx.lineTo(e1.sx, e1.sy);
-    ctx.lineTo(f.sx, f.sy);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.beginPath();
-    ctx.moveTo(d.sx, d.sy);
-    ctx.lineTo(c.sx, c.sy);
-    ctx.lineTo(b.sx, b.sy);
-    ctx.lineTo(a.sx, a.sy);
-    ctx.fill();
+    const foot = proj(x, 0, e.z);
+    const sc = Math.max(10, unit(foot.s));
+    const pulse = 0.72 + 0.28 * Math.sin(time * 6.2 + e.zAbs);
+    ctx.save();
+    for (let i = 0; i < 9; i++) {
+      const phase = time * (2.4 + (i % 3) * 0.35) + i * 1.7 + e.zAbs;
+      const spread = (i - 4) * sc * 0.12 + Math.sin(phase) * sc * 0.08;
+      const lift = sc * (0.16 + (i % 4) * 0.1) * pulse + Math.abs(Math.sin(phase)) * sc * 0.1;
+      const rx = sc * (0.16 + (i % 3) * 0.06) * pulse;
+      const ry = rx * (0.45 + 0.2 * Math.sin(phase * 1.3));
+      ctx.globalAlpha = 0.28 + (i % 3) * 0.1;
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.95)" : "rgba(176, 222, 216, 0.9)";
+      ctx.beginPath();
+      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), Math.sin(phase) * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawGolden(e) {
@@ -1420,9 +1533,51 @@
     ctx.arc(p.sx, p.sy, sc * 0.28, Math.PI + 0.3, Math.PI * 2 - 0.3);
     ctx.stroke();
   }
+  function gullSpan() {
+    return Math.min(w * 0.74, h * 0.42) * 0.78;
+  }
+  function flightScale(z) {
+    const here = FOCAL / (FOCAL + Math.max(0.12, z));
+    const play = FOCAL / (FOCAL + PLAYER_Z);
+    return here / play;
+  }
+  function laneShadow(x, z) {
+    const foot = proj(x, 0, z);
+    const rx = Math.max(6, gullSpan() * 0.34 * flightScale(z));
+    ctx.fillStyle = "rgba(40, 28, 16, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(foot.sx, foot.sy, rx, Math.max(2.5, rx * 0.28), 0, 0, Math.PI * 2);
+    ctx.fill();
+    return foot;
+  }
+  function drawAirPhoto(e, name, rel, bobY, spin, bobX) {
+    if (!ready(name)) return false;
+    const img = art[name];
+    const flight = proj(e.x + (bobX || 0), CRUISE + (bobY || 0), e.z);
+    const dw = gullSpan() * flightScale(e.z) * rel;
+    const dh = dw * (img.naturalHeight / img.naturalWidth);
+    laneShadow(e.x, e.z);
+    ctx.save();
+    ctx.translate(flight.sx, flight.sy);
+    if (spin) ctx.rotate(spin);
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    return true;
+  }
+  function drawRootedAir(e, name) {
+    if (!ready(name)) return false;
+    const img = art[name];
+    const foot = proj(e.x, 0, e.z);
+    const flight = proj(e.x, CRUISE, e.z);
+    const dh = Math.max(18, foot.sy - flight.sy);
+    const dw = dh * (img.naturalWidth / img.naturalHeight);
+    laneShadow(e.x, e.z);
+    ctx.drawImage(img, foot.sx - dw / 2, flight.sy, dw, dh);
+    return true;
+  }
   function drawFlag(e) {
     const foot = proj(e.x, 0, e.z);
-    const top = proj(e.x, 1.9, e.z);
+    const top = proj(e.x, CRUISE, e.z);
     const sc = unit(top.s);
     ctx.strokeStyle = "#8d6a45";
     ctx.lineWidth = Math.max(2, sc * 0.08);
@@ -1438,8 +1593,9 @@
     ctx.fill();
   }
   function drawDrone(e) {
-    const p = proj(e.x, 1.65, e.z);
-    const sc = unit(p.s);
+    const p = proj(e.x, CRUISE + Math.sin(time * 2 + e.zAbs) * 0.05, e.z);
+    const sc = gullSpan() * flightScale(e.z) * 0.62;
+    laneShadow(e.x, e.z);
     ctx.strokeStyle = "#4a5560";
     ctx.lineWidth = Math.max(1.5, sc * 0.04);
     ctx.beginPath();
@@ -1455,7 +1611,9 @@
       ctx.fill();
     }
     ctx.fillStyle = "#243044";
-    ctx.fillRect(p.sx - sc * 0.08, p.sy - sc * 0.06, sc * 0.16, sc * 0.12);
+    ctx.beginPath();
+    ctx.ellipse(p.sx, p.sy, sc * 0.09, sc * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   function drawOtherGull(e) {
     if (ready("gull-glide")) {
@@ -1490,14 +1648,23 @@
     ctx.fill();
   }
   function drawSpray(e) {
-    ctx.fillStyle = "rgba(140, 210, 230, 0.9)";
-    for (let i = 0; i < 6; i++) {
-      const p = proj(e.x + Math.sin(i + e.zAbs) * 0.1, 0.85 + i * 0.2, e.z);
-      const sc = unit(p.s);
+    const foot = proj(waveX(e.z), 0.02, e.z);
+    const sc = Math.max(14, unit(foot.s) * 1.35);
+    const pulse = 0.7 + 0.3 * Math.sin(time * 5.4 + e.zAbs);
+    ctx.save();
+    for (let i = 0; i < 8; i++) {
+      const phase = time * (2.1 + (i % 3) * 0.3) + i * 1.4 + e.zAbs;
+      const spread = (i - 3.5) * sc * 0.16 + Math.sin(phase) * sc * 0.06;
+      const lift = sc * (0.05 + (i % 3) * 0.045) * pulse;
+      const rx = sc * (0.18 + (i % 3) * 0.05) * pulse;
+      const ry = rx * (0.32 + 0.12 * Math.sin(phase));
+      ctx.globalAlpha = 0.16 + (i % 3) * 0.06;
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.9)" : "rgba(170, 220, 214, 0.75)";
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy, Math.max(2, sc * 0.12), 0, Math.PI * 2);
+      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
   }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
@@ -1509,7 +1676,12 @@
     const dh = unit(p.s) * opt.h;
     const dw = dh * (img.naturalWidth / img.naturalHeight);
     const foot = proj(e.x + bobX, 0, e.z);
-    if (opt.shadow) {
+    if (opt.contact) {
+      ctx.fillStyle = "rgba(40, 28, 16, 0.1)";
+      ctx.beginPath();
+      ctx.ellipse(foot.sx, foot.sy - dh * 0.42, dw * 0.4, Math.max(2, dh * 0.2), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (opt.shadow) {
       ctx.fillStyle = "rgba(40, 28, 16, 0.26)";
       ctx.beginPath();
       ctx.ellipse(foot.sx, foot.sy, dw * 0.36, Math.max(3, dh * 0.065), 0, 0, Math.PI * 2);
@@ -1527,22 +1699,32 @@
     const crabBob = Math.sin(time * 7 + e.zAbs) * 0.12;
     if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.62, shadow: true, bobX: crabBob })) return;
     if (e.kind === "fries" && drawCutout(e, "person-fries", { h: 1.45, shadow: true })) return;
-    if (e.kind === "kite" && drawCutout(e, "kite", { h: 1.15, air: 1.4, bobY: Math.sin(time * 1.3 + e.zAbs) * 0.1, spin: Math.sin(time * 0.7 + e.zAbs) * 0.06 })) return;
-    if ((e.kind === "ball" || e.kind === "frisbee") && drawCutout(e, "beach-ball", { h: 0.7, air: 1.55, spin: time * 0.6 + e.zAbs })) return;
-    if (e.kind === "flag" && drawCutout(e, "flag", { h: 1.5, shadow: true })) return;
-    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: 1.85, shadow: true })) return;
-    if (e.kind === "gull" && drawCutout(e, "gull-other", { h: 0.7, air: 1.5, bobX: Math.sin(time * 0.8 + e.zAbs) * 0.08, bobY: Math.sin(time * 1.5 + e.zAbs) * 0.08 })) return;
+    if (e.kind === "kite") {
+      const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.06;
+      const flight = proj(e.x, CRUISE + bobY, e.z);
+      const foot = proj(e.x, 0, e.z);
+      ctx.strokeStyle = "rgba(62, 48, 36, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(foot.sx, foot.sy);
+      ctx.quadraticCurveTo((foot.sx + flight.sx) * 0.5 + Math.sin(time * 1.4 + e.zAbs) * 8, (foot.sy + flight.sy) * 0.5, flight.sx, flight.sy);
+      ctx.stroke();
+      if (drawAirPhoto(e, "kite", 0.82, bobY, Math.sin(time * 0.7 + e.zAbs) * 0.04)) return;
+    }
+    if ((e.kind === "ball" || e.kind === "frisbee") && drawAirPhoto(e, "beach-ball", 0.58, Math.sin(time * 2 + e.zAbs) * 0.05, time * 0.6 + e.zAbs)) return;
+    if (e.kind === "flag" && drawRootedAir(e, "flag")) return;
+    if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true })) return;
+    if (e.kind === "tower" && drawRootedAir(e, "lifeguard-tower")) return;
+    if (e.kind === "gull" && drawAirPhoto(e, "gull-other", 1, Math.sin(time * 1.5 + e.zAbs) * 0.06, 0, Math.sin(time * 0.8 + e.zAbs) * 0.06)) return;
     if (e.kind === "crab") drawCrab(e);
     else if (e.kind === "fries" || e.kind === "head" || e.kind === "squirt") drawPerson(e);
     else if (e.kind === "golden") drawGolden(e);
     else if (e.kind === "castle") drawCastle(e);
     else if (e.kind === "bucket") drawBucket(e);
-    else if (e.kind === "towel" || e.kind === "deco-towel") drawTowel(e);
-    else if (e.kind === "chair") drawChair(e);
+    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: 1.05, shadow: true })) return;
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);
-    else if (e.kind === "tower") drawTower(e);
     else if (e.kind === "flag") drawFlag(e);
     else if (e.kind === "drone") drawDrone(e);
     else if (e.kind === "gull") drawOtherGull(e);
@@ -1572,7 +1754,7 @@
     fillDeco();
     const list = deco.filter((d) => d.z > 0.4 && d.z < 24);
     for (const e of ents) if (e.z > -0.2) list.push(e);
-    list.push({ kind: "bird", z: 0.92, x: player.x });
+    list.push({ kind: "bird", z: PLAYER_Z, x: player.x });
     list.sort((a, b) => b.z - a.z);
     for (const item of list) {
       if (item.kind === "bird") {
@@ -1707,10 +1889,11 @@
     const stamp = window.SG_VERSION || "";
     for (const name of ART_NAMES) {
       const img = new Image();
-      img.onload = () => { art[name] = img; };
-      img.onerror = () => { art[name] = null; };
+      img.onload = () => { art[name] = img; paintPlay(); };
+      img.onerror = () => { art[name] = null; paintPlay(); };
       img.src = `assets/${name}.webp?v=${stamp}`;
     }
+    paintPlay();
     openMenu();
     requestAnimationFrame(frame);
 
