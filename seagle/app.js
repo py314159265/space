@@ -31,6 +31,8 @@
   let shake = 0;
   let soundOn = false;
   let actx = null;
+  let master = null;
+  let lastPickupAt = 0;
   const ents = [];
   const bits = [];
   const pops = [];
@@ -79,59 +81,104 @@
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       actx = new Ctx();
+      master = actx.createGain();
+      master.gain.value = 0.7;
+      const comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 10;
+      comp.ratio.value = 8;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.14;
+      master.connect(comp);
+      comp.connect(actx.destination);
     }
     if (actx.state === "suspended") actx.resume().catch(() => {});
     return actx;
   }
-  function tone(freq, dur, type, gain) {
+  function tone(freq, dur, type, peak) {
     if (!soundOn) return;
     try {
       const a = ac();
-      if (!a) return;
+      if (!a || !master) return;
+      const t0 = a.currentTime + 0.01;
+      const attack = 0.008;
+      const release = 0.01;
+      const tEnd = t0 + Math.max(dur, attack + release);
       const o = a.createOscillator();
       const g = a.createGain();
       o.type = type;
-      o.frequency.setValueAtTime(freq, a.currentTime);
-      g.gain.setValueAtTime(gain, a.currentTime);
-      g.gain.linearRampToValueAtTime(0.0001, a.currentTime + dur);
+      o.frequency.setValueAtTime(freq, t0);
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + attack);
+      g.gain.linearRampToValueAtTime(0, tEnd);
       o.connect(g);
-      g.connect(a.destination);
-      o.start();
-      o.stop(a.currentTime + dur + 0.02);
+      g.connect(master);
+      o.start(t0);
+      o.stop(tEnd + 0.02);
     } catch (err) { /* audio is optional */ }
   }
   function swoosh() {
     if (!soundOn) return;
     try {
       const a = ac();
-      if (!a) return;
-      const n = Math.floor(a.sampleRate * 0.12);
+      if (!a || !master) return;
+      const dur = 0.12;
+      const n = Math.floor(a.sampleRate * dur);
       const buf = a.createBuffer(1, n, a.sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const attackN = Math.max(1, Math.floor(a.sampleRate * 0.008));
+      for (let i = 0; i < n; i++) {
+        const rise = i < attackN ? i / attackN : 1;
+        data[i] = (Math.random() * 2 - 1) * rise * (1 - i / n);
+      }
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += data[i];
+      const mean = sum / n;
+      for (let i = 0; i < n; i++) data[i] -= mean;
+      data[0] = 0;
+      data[n - 1] = 0;
       const src = a.createBufferSource();
       src.buffer = buf;
       const g = a.createGain();
       const filter = a.createBiquadFilter();
       filter.type = "highpass";
-      filter.frequency.value = 900;
-      g.gain.setValueAtTime(0.08, a.currentTime);
-      g.gain.linearRampToValueAtTime(0.0001, a.currentTime + 0.12);
+      filter.frequency.setValueAtTime(900, a.currentTime + 0.01);
+      const t0 = a.currentTime + 0.01;
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(0.04, t0 + 0.008);
+      g.gain.linearRampToValueAtTime(0, t0 + dur);
       src.connect(filter);
       filter.connect(g);
-      g.connect(a.destination);
-      src.start();
+      g.connect(master);
+      src.start(t0);
+      src.stop(t0 + dur + 0.02);
     } catch (err) { /* audio is optional */ }
+  }
+  function pickupOk() {
+    const now = performance.now();
+    if (now - lastPickupAt < 60) return false;
+    lastPickupAt = now;
+    return true;
   }
   const sfx = {
     flap() { swoosh(); },
     lane() { tone(520, 0.06, "square", 0.03); },
-    crab() { tone(440, 0.07, "square", 0.05); tone(660, 0.1, "square", 0.04); },
-    chip() { tone(620, 0.06, "triangle", 0.06); tone(880, 0.12, "triangle", 0.05); },
+    crab() {
+      if (!pickupOk()) return;
+      tone(440, 0.07, "square", 0.02);
+      tone(660, 0.1, "square", 0.016);
+    },
+    chip() {
+      if (!pickupOk()) return;
+      tone(620, 0.06, "triangle", 0.022);
+      tone(880, 0.12, "triangle", 0.018);
+    },
     squawk() {
-      tone(920, 0.07, "sawtooth", 0.045);
-      setTimeout(() => tone(1480, 0.06, "square", 0.035), 60);
-      setTimeout(() => tone(1100, 0.08, "sawtooth", 0.03), 120);
+      tone(920, 0.09, "sawtooth", 0.018);
+      setTimeout(() => tone(1480, 0.08, "square", 0.012), 70);
+      setTimeout(() => tone(1100, 0.1, "sawtooth", 0.01), 140);
     },
     mine() {
       if (!soundOn) return;
@@ -152,8 +199,11 @@
         say.speak(utter);
       } catch (err) { /* squawk already played */ }
     },
-    gold() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, "triangle", 0.05), i * 70)); },
-    crash() { tone(180, 0.22, "sawtooth", 0.06); swoosh(); },
+    gold() {
+      if (!pickupOk()) return;
+      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.14, "triangle", 0.02), i * 80));
+    },
+    crash() { tone(180, 0.24, "sawtooth", 0.04); swoosh(); },
   };
 
   function setSound(on) {
