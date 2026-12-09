@@ -43,6 +43,7 @@
   let wingClock = 0;
   let shoreEdge = null;
   let sandEdge = null;
+  let oceanTint = null;
   let wetGloss = null;
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
@@ -576,6 +577,23 @@
     sg2.filter = "blur(18px)";
     sg2.drawImage(wetSrc, 0, 0);
 
+    oceanTint = document.createElement("canvas");
+    oceanTint.width = 512;
+    oceanTint.height = 512;
+    const oc = oceanTint.getContext("2d");
+    oc.drawImage(art["tex-ocean"], 0, 0);
+    oc.globalCompositeOperation = "multiply";
+    oc.fillStyle = "rgb(126, 168, 154)";
+    oc.fillRect(0, 0, 512, 512);
+    oc.globalCompositeOperation = "source-over";
+    oc.globalAlpha = 0.28;
+    oc.fillStyle = "rgb(28, 96, 94)";
+    oc.fillRect(0, 0, 512, 512);
+    oc.globalAlpha = 0.18;
+    oc.fillStyle = "rgb(186, 214, 196)";
+    oc.fillRect(0, 0, 512, 180);
+    oc.globalAlpha = 1;
+
     wetGloss = document.createElement("canvas");
     wetGloss.width = 16;
     wetGloss.height = 64;
@@ -618,57 +636,91 @@
       const mid = w / 2;
       const edge = shoreAt(z);
       const dry = dryAt(z);
-      const xSea = mid + (edge - 0.15) * s * spread;
-      const xFeather = mid + (edge + 0.95) * s * spread;
-      const xBlend = mid + (dry + 0.85) * s * spread;
-      const xDry = mid + 7.2 * s * spread;
+      const xSand0 = mid + (edge - 1.6) * s * spread;
+      const xOff = mid + (edge - 1.15) * s * spread;
+      const xFeather1 = mid + (edge + 1.25) * s * spread;
+      const xWet0 = mid + (edge + 0.05) * s * spread;
+      const xWet1 = mid + (dry + 1.15) * s * spread;
+      const xRight = mid + 7.2 * s * spread;
       const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
-      const seaFade = smooth01((y - horizonY) / (h * 0.36));
-      const sandFade = smooth01((y - horizonY) / (h * 0.32));
-      if (xSea > 1 && seaFade > 0.02) {
-        ctx.globalAlpha = seaFade;
-        ctx.drawImage(ocean, 0, srcY, 512, 4, 0, y, xSea, step + 1);
-        ctx.globalAlpha = seaFade * (1 - seaFade) * 1.15;
-        ctx.fillStyle = horizonSea;
-        ctx.fillRect(0, y, xSea, step + 1);
-      }
-      if (shoreEdge && xFeather > xSea + 1) {
-        ctx.globalAlpha = Math.max(seaFade, sandFade * 0.85);
-        const edgeY = Math.min(80, (srcY * 0.15) | 0);
-        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, xSea, y, xFeather - xSea, step + 1);
-      }
-      if (xDry > xSea && sandFade > 0.02) {
+      const seaFade = smooth01((y - horizonY) / (h * 0.38));
+      const sandFade = smooth01((y - horizonY) / (h * 0.34));
+      const seaImg = oceanTint || ocean;
+      if (xRight > xSand0 && sandFade > 0.02) {
         ctx.globalAlpha = sandFade;
-        ctx.drawImage(sand, 0, srcY, 512, 4, xSea, y, xDry - xSea, step + 1);
-        ctx.globalAlpha = sandFade * (1 - sandFade) * 1.05;
+        ctx.drawImage(sand, 0, srcY, 512, 4, Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step + 1);
+        ctx.globalAlpha = sandFade * (1 - sandFade);
         ctx.fillStyle = horizonSand;
-        ctx.fillRect(xSea, y, xDry - xSea, step + 1);
+        ctx.fillRect(Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step + 1);
       }
-      if (sandEdge && xBlend > xSea + 1 && sandFade > 0.02) {
-        ctx.globalAlpha = sandFade * 0.9;
-        const edgeY = Math.min(80, (srcY * 0.15) | 0);
-        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xSea, y, xBlend - xSea, step + 1);
-        if (wetGloss) {
-          ctx.globalAlpha = sandFade * 0.35;
-          ctx.drawImage(wetGloss, 0, 0, 16, 64, xSea, y, (xBlend - xSea) * 0.4, step + 1);
+      if (xOff > 1 && seaFade > 0.015) {
+        ctx.globalAlpha = seaFade;
+        ctx.drawImage(seaImg, 0, srcY, 512, 4, 0, y, xOff, step + 1);
+        ctx.globalAlpha = seaFade * (1 - seaFade) * 0.95;
+        ctx.fillStyle = horizonSea;
+        ctx.fillRect(0, y, xOff, step + 1);
+        const gap = 0.62;
+        const scroll = (distance * 0.28) % gap;
+        for (let k = 0; k < 4; k++) {
+          const cx = edge - 0.35 - ((k * gap + gap - scroll) % (gap * 4));
+          const x0 = mid + (cx - 0.07) * s * spread;
+          const x1 = mid + (cx + 0.07) * s * spread;
+          if (x1 < 2 || x0 > xOff) continue;
+          ctx.globalAlpha = seaFade * 0.2;
+          ctx.fillStyle = "rgb(198, 222, 210)";
+          ctx.fillRect(Math.max(0, x0), y, Math.min(xOff, x1) - Math.max(0, x0), step + 1);
         }
+        ctx.globalAlpha = seaFade * 0.22;
+        ctx.fillStyle = "rgb(150, 196, 180)";
+        const shall0 = mid + (edge - 0.85) * s * spread;
+        if (xOff > shall0) ctx.fillRect(Math.max(0, shall0), y, xOff - Math.max(0, shall0), step + 1);
+      }
+      if (shoreEdge && xFeather1 > xSand0) {
+        ctx.globalAlpha = Math.min(1, seaFade + 0.15);
+        const edgeY = Math.min(80, (srcY * 0.15) | 0);
+        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, Math.max(0, xSand0), y, xFeather1 - Math.max(0, xSand0), step + 1);
+      }
+      if (sandEdge && xWet1 > xWet0 && sandFade > 0.02) {
+        ctx.globalAlpha = sandFade * 0.8;
+        const edgeY = Math.min(80, (srcY * 0.15) | 0);
+        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xWet0, y, xWet1 - xWet0, step + 1);
       }
     }
     ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(206, 228, 220, 0.2)";
+    ctx.beginPath();
+    let sheet = false;
+    for (let i = 0; i < 36; i++) {
+      const z = 0.28 + i * 0.42;
+      const p = proj(shoreAt(z), 0, z);
+      if (p.sy < horizonY + 4) continue;
+      if (!sheet) { ctx.moveTo(p.sx, p.sy); sheet = true; }
+      else ctx.lineTo(p.sx, p.sy);
+    }
+    for (let i = 35; i >= 0; i--) {
+      const z = 0.28 + i * 0.42;
+      const p = proj(shoreAt(z) + 0.34, 0, z);
+      if (p.sy < horizonY + 4) continue;
+      ctx.lineTo(p.sx, p.sy);
+    }
+    if (sheet) ctx.fill();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     for (let layer = 0; layer < 3; layer++) {
-      ctx.strokeStyle = `rgba(255,255,255,${0.16 + layer * 0.06})`;
-      ctx.lineWidth = layer === 0 ? 3.2 : 1.5;
-      const inset = (layer - 1) * 0.06;
-      for (let i = 0; i < 18; i += 2) {
-        const z0 = 0.7 + i * 0.75;
+      const inset = (layer - 1) * 0.045;
+      for (let i = 0; i < 28; i++) {
+        const z0 = 0.3 + i * 0.5;
         const z1 = z0 + 0.5;
         const p0 = proj(shoreAt(z0) + inset, 0, z0);
         const p1 = proj(shoreAt(z1) + inset, 0, z1);
-        if (p0.sy < horizonY + 10 || p1.sy < horizonY + 10) continue;
+        if (p1.sy < horizonY + 6) continue;
+        const s0 = FOCAL / (FOCAL + z0);
         ctx.beginPath();
         ctx.moveTo(p0.sx, p0.sy);
         ctx.lineTo(p1.sx, p1.sy);
+        ctx.strokeStyle = `rgba(255,255,255,${layer === 1 ? 0.28 : 0.14})`;
+        ctx.lineWidth = (layer === 1 ? 2.2 : 5) * (0.35 + s0 * 2.4);
         ctx.stroke();
       }
     }
