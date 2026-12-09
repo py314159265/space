@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kraken Mare</title>
+  <meta name="description" content="Swim the liquid methane sea of Titan. An original WebGPU dive.">
+  <meta name="theme-color" content="#1a0c06">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='5.5' fill='none' stroke='%23e0a45a' stroke-width='1.5'/%3E%3Cpath d='M5 23c3.5-2.4 7-2.4 11 0s7.5 2.4 11 0' fill='none' stroke='%23f0e2cf' stroke-width='1.4'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --ink: #140c08;
+      --line: #4a3424;
+      --paper: #f0e2cf;
+      --paper-dim: #cbbba6;
+      --muted: #9a8b78;
+      --gold: #e0a45a;
+      --serif: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+      --sans: "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #100804; color: var(--paper); font-family: var(--sans); }
+    body.diving { overflow: hidden; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0;
+      touch-action: none;
+      background:
+        radial-gradient(60% 45% at 50% 18%, #6a3412 0%, rgba(80, 28, 8, 0) 58%),
+        #100804;
+    }
+    a { color: var(--gold); }
+    a:hover { color: var(--paper); }
+    .hub {
+      position: fixed; z-index: 5;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      color: var(--gold); text-decoration: none; font-size: 13px;
+    }
+    body.shot .hub, body.shot .gate, body.shot #hud, body.shot #touch, body.shot #about { display: none !important; }
+    .gate, .fallback {
+      position: fixed; inset: 0; z-index: 2; display: grid; place-items: center;
+      padding: 1.4rem; overflow: auto;
+    }
+    .card {
+      width: min(34rem, 100%);
+      background: rgba(16, 10, 6, 0.82);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 1.45rem 1.4rem 1.25rem;
+    }
+    .kicker {
+      margin: 0; color: var(--gold); font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase;
+    }
+    h1 {
+      margin: 0.35rem 0 0; font-family: var(--serif); font-weight: 650; font-size: clamp(2.3rem, 7vw, 3.4rem); line-height: 1.02;
+    }
+    .lede { margin: 0.85rem 0 0; max-width: 34rem; color: var(--paper-dim); font-family: var(--serif); font-size: 1.2rem; line-height: 1.45; }
+    .controls { margin: 1rem 0 0; color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 1.15rem; }
+    button { font: inherit; cursor: pointer; }
+    button.dive {
+      font-family: var(--serif); font-size: 1.25rem; color: var(--paper); background: transparent;
+      border: 1px solid var(--gold); border-radius: 999px; padding: 0.55rem 1.35rem;
+    }
+    button.dive:hover { background: rgba(224, 164, 90, 0.16); }
+    button.dive:disabled { opacity: 0.6; cursor: progress; }
+    .quality { display: flex; gap: 0.35rem; }
+    .quality button, .ghost {
+      color: var(--paper-dim); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.75rem;
+    }
+    .quality button[aria-pressed="true"] { color: #1a0c06; background: var(--gold); border-color: var(--gold); }
+    .note { margin: 0.9rem 0 0; color: var(--muted); font-size: 0.85rem; }
+    .where {
+      position: fixed; z-index: 4; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom));
+      transform: translateX(-50%); margin: 0; color: var(--gold); font-family: var(--serif);
+      letter-spacing: 0.16em; font-size: 0.85rem; opacity: 0.8;
+    }
+    #about-hud, .sound {
+      position: fixed; z-index: 4; top: max(10px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+    }
+    .sound { margin: 2rem 0 0; color: var(--muted); font-size: 0.8rem; }
+    #hint {
+      position: fixed; z-index: 4; left: 50%; bottom: 3.2rem; transform: translateX(-50%);
+      margin: 0; width: min(36rem, calc(100% - 2rem)); text-align: center; color: var(--paper-dim); font-size: 0.85rem;
+      animation: fadehint 14s ease forwards;
+    }
+    @keyframes fadehint { 0%, 60% { opacity: 0.85; } 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { #hint { animation: none; } }
+    #about { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 1.2rem; background: rgba(8, 5, 3, 0.45); }
+    #about[hidden], [hidden] { display: none !important; }
+    #about .card p { color: var(--paper-dim); line-height: 1.5; }
+    #about h2 { font-family: var(--serif); font-weight: 650; margin: 0.2rem 0 0.6rem; }
+    .touch {
+      position: fixed; z-index: 4; display: none; flex-direction: column; gap: 0.4rem;
+      right: max(0.8rem, env(safe-area-inset-right));
+      bottom: max(4.6rem, env(safe-area-inset-bottom));
+    }
+    body.has-touch .touch { display: flex; }
+    .touch button {
+      min-width: 4.6rem; min-height: 2.8rem; border-radius: 999px;
+      border: 1px solid var(--line); background: rgba(12, 8, 5, 0.55); color: var(--paper);
+    }
+    #debug {
+      display: none; position: fixed; z-index: 4; left: 12px; bottom: 12px; margin: 0;
+      color: var(--muted); font-size: 12px;
+    }
+    body.debug #debug { display: block; }
+    .fallback .card { max-width: 36rem; }
+  </style>
+</head>
+<body>
+  <canvas id="c" aria-label="Kraken Mare, a swimmable methane sea. After you dive, the mouse looks and the keyboard swims."></canvas>
+  <a class="hub" href="/">← Space hub</a>
+
+  <section class="gate" id="gate">
+    <div class="card">
+      <p class="kicker">Titan</p>
+      <h1>Kraken Mare</h1>
+      <p class="lede">Swim a sea of liquid methane, under the orange haze of Saturn's largest moon.</p>
+      <p class="controls">W A S D swim · mouse look · Q and E sink and rise · Shift faster · M sound</p>
+      <p class="controls">On a touch screen, drag the left side to swim and the right side to look.</p>
+      <div class="row">
+        <button class="dive" id="dive" type="button">Dive in</button>
+        <div class="quality" role="group" aria-label="Detail">
+          <button type="button" data-q="low">Low</button>
+          <button type="button" data-q="medium" aria-pressed="true">Medium</button>
+          <button type="button" data-q="high">High</button>
+        </div>
+      </div>
+      <p class="note">Chrome or Edge. The picture scales itself to stay smooth. <button class="ghost" id="about-open" type="button">About this sea</button></p>
+    </div>
+  </section>
+
+  <section class="fallback" id="fallback" hidden>
+    <div class="card">
+      <p class="kicker">Titan</p>
+      <h1>Kraken Mare</h1>
+      <p class="lede">This dive needs WebGPU. Chrome or Edge on Windows or macOS can run it. This browser doesn't have it, or the graphics device failed to start.</p>
+      <p class="note" id="fallback-detail"></p>
+      <p class="note"><a href="/">Back to the hub</a></p>
+    </div>
+  </section>
+
+  <div id="hud" hidden>
+    <button class="ghost" id="about-hud" type="button">About</button>
+    <p class="sound" id="sound" hidden>Sound off</p>
+    <p class="where" id="depth">—</p>
+    <p id="hint">W A S D swim · mouse look · Q E sink and rise · Shift faster · M sound · H about</p>
+  </div>
+
+  <div class="touch" id="touch">
+    <button id="btn-up" type="button">Rise</button>
+    <button id="btn-down" type="button">Sink</button>
+    <button id="btn-fast" type="button">Faster</button>
+  </div>
+
+  <div id="about" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <p class="kicker">About</p>
+      <h2 id="about-title">A simplified Titan</h2>
+      <p>Kraken Mare is original work for space.seagle.xyz. The way it is built — one self-contained WebGPU page, procedural geometry, no asset files — is inspired by <a href="https://github.com/Noniv/abyssal-garden">Abyssal Garden</a>. This is not that scene.</p>
+      <p>The facts are simplified. Titan gets about a hundredth of Earth's sunlight through orange haze. Kraken Mare is liquid methane and ethane. Methane's refractive index is about 1.29, so the bright window overhead is a little wider than it would be in water. Gravity is about 0.14 g. Water ice sinks in methane, so the bedrock is ice under organic sediment. The lander is original geometry in the spirit of ESA's Huygens probe, which reached Titan in 2005.</p>
+      <p>The life is fiction. A visible Saturn is artistic license — the real haze would hide it. Sound is synthesized in the browser and starts when you dive. Press M to mute. Low and Medium are meant for integrated graphics; the view then scales itself toward a steady 60 frames per second.</p>
+      <p id="adapter-line" class="note"></p>
+      <div class="row">
+        <button class="dive" id="about-close" type="button">Close</button>
+        <a href="/">Space hub</a>
+      </div>
+    </div>
+  </div>
+  <p id="debug"></p>
+  <noscript><p style="position:fixed;inset:2rem;z-index:7">This dive needs JavaScript and WebGPU, in Chrome or Edge.</p></noscript>
+  <script>
+/*BUNDLE*/
+  </script>
+</body>
+</html>
