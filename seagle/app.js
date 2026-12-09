@@ -284,7 +284,18 @@
     paintBestLine($("best-start"));
   }
 
+  function artSettled() {
+    return ART_NAMES.every((name) => art[name] !== undefined);
+  }
+  function paintPlay() {
+    const btn = $("play");
+    if (!btn) return;
+    const go = artSettled();
+    btn.disabled = !go;
+    btn.textContent = go ? "Fly" : "Loading";
+  }
   function begin() {
+    if (!artSettled()) return;
     resetRun();
     mode = "play";
     show("hud");
@@ -1355,32 +1366,61 @@
 
   function drawCastle(e) {
     const base = proj(e.x, 0, e.z);
-    const top = proj(e.x, 0.55, e.z);
+    const top = proj(e.x, 0.42, e.z);
     const sc = unit(base.s);
     drawShadow(e.x, e.z, sc * 0.05);
     ctx.fillStyle = "#e7c27a";
-    ctx.fillRect(base.sx - sc * 0.42, top.sy, sc * 0.84, base.sy - top.sy);
-    ctx.fillRect(base.sx - sc * 0.5, top.sy - sc * 0.12, sc * 0.22, sc * 0.28);
-    ctx.fillRect(base.sx + sc * 0.28, top.sy - sc * 0.12, sc * 0.22, sc * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(base.sx - sc * 0.52, base.sy);
+    ctx.quadraticCurveTo(base.sx - sc * 0.58, top.sy + sc * 0.08, base.sx - sc * 0.2, top.sy);
+    ctx.lineTo(base.sx - sc * 0.2, top.sy - sc * 0.16);
+    ctx.lineTo(base.sx - sc * 0.06, top.sy - sc * 0.04);
+    ctx.lineTo(base.sx - sc * 0.06, top.sy - sc * 0.24);
+    ctx.lineTo(base.sx + sc * 0.08, top.sy - sc * 0.04);
+    ctx.lineTo(base.sx + sc * 0.08, top.sy - sc * 0.16);
+    ctx.lineTo(base.sx + sc * 0.22, top.sy);
+    ctx.quadraticCurveTo(base.sx + sc * 0.58, top.sy + sc * 0.08, base.sx + sc * 0.52, base.sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#c9a15c";
+    ctx.beginPath();
+    ctx.ellipse(base.sx, base.sy, sc * 0.1, sc * 0.16, 0, Math.PI, 0, true);
+    ctx.fill();
+    ctx.strokeStyle = "#8d6a45";
+    ctx.lineWidth = Math.max(1, sc * 0.03);
+    ctx.beginPath();
+    ctx.moveTo(base.sx, top.sy - sc * 0.24);
+    ctx.lineTo(base.sx, top.sy - sc * 0.46);
+    ctx.stroke();
     ctx.fillStyle = "#d4534a";
     ctx.beginPath();
-    ctx.moveTo(base.sx + sc * 0.18, top.sy - sc * 0.28);
-    ctx.lineTo(base.sx + sc * 0.18, top.sy - sc * 0.02);
-    ctx.lineTo(base.sx + sc * 0.34, top.sy - sc * 0.1);
+    ctx.moveTo(base.sx, top.sy - sc * 0.46);
+    ctx.lineTo(base.sx + sc * 0.16, top.sy - sc * 0.38);
+    ctx.lineTo(base.sx, top.sy - sc * 0.3);
     ctx.fill();
   }
 
   function drawBucket(e) {
-    const p = proj(e.x, 0.18, e.z);
-    const sc = unit(p.s);
+    const rim = proj(e.x, 0.28, e.z);
+    const foot = proj(e.x, 0, e.z);
+    const sc = unit(foot.s);
     drawShadow(e.x, e.z, sc * 0.04);
     ctx.fillStyle = "#3d8ec4";
-    rounded(p.sx - sc * 0.22, p.sy - sc * 0.28, sc * 0.44, sc * 0.36, sc * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(rim.sx - sc * 0.16, rim.sy);
+    ctx.lineTo(rim.sx + sc * 0.16, rim.sy);
+    ctx.lineTo(foot.sx + sc * 0.24, foot.sy);
+    ctx.lineTo(foot.sx - sc * 0.24, foot.sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#6eb4dc";
+    ctx.beginPath();
+    ctx.ellipse(rim.sx, rim.sy, sc * 0.18, sc * 0.055, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#f4efe4";
-    ctx.lineWidth = Math.max(1.5, sc * 0.05);
+    ctx.lineWidth = Math.max(1.5, sc * 0.045);
     ctx.beginPath();
-    ctx.arc(p.sx, p.sy - sc * 0.28, sc * 0.16, Math.PI, 0);
+    ctx.arc(rim.sx, rim.sy, sc * 0.14, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
   }
 
@@ -1438,53 +1478,25 @@
     ctx.stroke();
   }
 
-  function drawTower(e) {
-    const foot = proj(e.x, 0, e.z);
-    const deck = proj(e.x, 1.15, e.z);
-    const roof = proj(e.x, 1.7, e.z);
-    const sc = unit(foot.s);
-    ctx.strokeStyle = "#8d6a45";
-    ctx.lineWidth = Math.max(2, sc * 0.08);
-    ctx.beginPath();
-    ctx.moveTo(foot.sx - sc * 0.28, foot.sy);
-    ctx.lineTo(deck.sx - sc * 0.22, deck.sy);
-    ctx.moveTo(foot.sx + sc * 0.28, foot.sy);
-    ctx.lineTo(deck.sx + sc * 0.22, deck.sy);
-    ctx.stroke();
-    ctx.fillStyle = "#7aa4b8";
-    ctx.fillRect(deck.sx - sc * 0.36, deck.sy, sc * 0.72, roof.sy - deck.sy + sc * 0.05);
-    ctx.fillStyle = "#e25b3a";
-    ctx.beginPath();
-    ctx.moveTo(deck.sx - sc * 0.42, roof.sy + sc * 0.08);
-    ctx.lineTo(deck.sx, roof.sy - sc * 0.18);
-    ctx.lineTo(deck.sx + sc * 0.42, roof.sy + sc * 0.08);
-    ctx.fill();
-  }
-
   function drawWave(e) {
     const x = waveX(e.z);
-    const z0 = e.z - 0.35;
-    const z1 = e.z + 0.55;
-    const a = proj(x - 0.55, 0.02, z0);
-    const b = proj(x + 0.55, 0.02, z0);
-    const c = proj(x + 0.48, 0.35, e.z);
-    const d = proj(x - 0.48, 0.35, e.z);
-    const e1 = proj(x + 0.55, 0.02, z1);
-    const f = proj(x - 0.55, 0.02, z1);
-    ctx.fillStyle = "rgba(90, 190, 220, 0.72)";
-    ctx.beginPath();
-    ctx.moveTo(a.sx, a.sy);
-    ctx.lineTo(b.sx, b.sy);
-    ctx.lineTo(e1.sx, e1.sy);
-    ctx.lineTo(f.sx, f.sy);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.beginPath();
-    ctx.moveTo(d.sx, d.sy);
-    ctx.lineTo(c.sx, c.sy);
-    ctx.lineTo(b.sx, b.sy);
-    ctx.lineTo(a.sx, a.sy);
-    ctx.fill();
+    const foot = proj(x, 0, e.z);
+    const sc = Math.max(10, unit(foot.s));
+    const pulse = 0.72 + 0.28 * Math.sin(time * 6.2 + e.zAbs);
+    ctx.save();
+    for (let i = 0; i < 9; i++) {
+      const phase = time * (2.4 + (i % 3) * 0.35) + i * 1.7 + e.zAbs;
+      const spread = (i - 4) * sc * 0.12 + Math.sin(phase) * sc * 0.08;
+      const lift = sc * (0.16 + (i % 4) * 0.1) * pulse + Math.abs(Math.sin(phase)) * sc * 0.1;
+      const rx = sc * (0.16 + (i % 3) * 0.06) * pulse;
+      const ry = rx * (0.45 + 0.2 * Math.sin(phase * 1.3));
+      ctx.globalAlpha = 0.28 + (i % 3) * 0.1;
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.95)" : "rgba(176, 222, 216, 0.9)";
+      ctx.beginPath();
+      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), Math.sin(phase) * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawGolden(e) {
@@ -1554,7 +1566,9 @@
       ctx.fill();
     }
     ctx.fillStyle = "#243044";
-    ctx.fillRect(p.sx - sc * 0.08, p.sy - sc * 0.06, sc * 0.16, sc * 0.12);
+    ctx.beginPath();
+    ctx.ellipse(p.sx, p.sy, sc * 0.09, sc * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   function drawOtherGull(e) {
     if (ready("gull-glide")) {
@@ -1657,7 +1671,6 @@
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);
-    else if (e.kind === "tower") drawTower(e);
     else if (e.kind === "flag") drawFlag(e);
     else if (e.kind === "drone") drawDrone(e);
     else if (e.kind === "gull") drawOtherGull(e);
@@ -1822,10 +1835,11 @@
     const stamp = window.SG_VERSION || "";
     for (const name of ART_NAMES) {
       const img = new Image();
-      img.onload = () => { art[name] = img; };
-      img.onerror = () => { art[name] = null; };
+      img.onload = () => { art[name] = img; paintPlay(); };
+      img.onerror = () => { art[name] = null; paintPlay(); };
       img.src = `assets/${name}.webp?v=${stamp}`;
     }
+    paintPlay();
     openMenu();
     requestAnimationFrame(frame);
 
