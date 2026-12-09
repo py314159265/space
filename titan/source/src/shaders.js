@@ -36,49 +36,52 @@ fn smin(a: f32, b: f32, k: f32) -> f32 { return -smax(-a, -b, k); }
 fn seg2(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); return length(pa - ba * h); }
 fn seg3(p: vec3f, a: vec3f, b: vec3f) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.); return length(pa - ba * h); }
 fn dens(p: vec3f) -> f32 {
-  let w = vec3f(fbm(p * .04 + 11., 3), fbm(p * .04 + 47., 3), fbm(p * .04 + 83., 3)) - .5;
-  let q = p + w * vec3f(15., 6., 15.);
-  let g0 = -45.5 + 7. * (fbm(vec3f(q.xz * .011, 3.), 4) - .5) + 1.6 * (fbm(vec3f(q.xz * .07, 9.), 3) - .5);
-  let tn = 3. * (fbm(vec3f(q.xz * .09, 2.), 3) - .5);
-  var dm = -1e3; var de = 1e3;
-  var k = 0u;
-  for (var i = 0u; i < u.c.x; i++) {
-    let a = P[k]; let b = P[k + 1u]; k += 2u;
-    let yr = clamp((p.y - g0) / (b.y - g0), 0., 1.3);
-    var e = seg2(q.xz, a.xy, a.zw) - b.x;
-    e -= b.z * ss(.3, .92, yr) + 3. * (1. - yr) * (1. - yr) - b.w * ss(.0, .5, yr) * (1. - ss(.5, 1., yr));
-    dm = smax(dm, smin(-e, b.y + tn - p.y, 3.), 2.5);
-    de = min(de, e);
-  }
+  // A light warp, so the valleys stay valleys instead of melting into reef lumps.
+  let w = vec3f(fbm(p * .03 + 11., 2), fbm(p * .025 + 47., 2), fbm(p * .03 + 83., 2)) - .5;
+  let q = p + w * vec3f(5., 1.5, 5.);
+  let g0 = -42. + 2.4 * (fbm(vec3f(q.xz * .007, 2.), 3) - .5);
+  // Ice shoreline: a steep drop from an eastern shelf into the deep basin.
+  let cliffX = -8. + 5. * sin(q.z * .02) + 1.5 * sin(q.z * .055);
+  let shelf = ss(1.6, -1.3, q.x - cliffX);
+  // Drowned rivers: a meander in the basin, and a tributary cut into the shelf.
+  let riverX = cliffX + 22. + 14. * sin(q.z * .026 + .5) + 5. * sin(q.z * .07 + 1.8);
+  let mainCh = ss(7.5, 4.2, abs(q.x - riverX));
+  let tribX = 18. + 8. * sin(q.z * .035 + .3);
+  let trib = ss(6.5, 3.2, abs(q.x - tribX)) * ss(18., 55., q.z) * ss(120., 80., q.z);
+  let river = max(mainCh, trib);
+  // Labyrinth: flat-topped mesas, with winding corridors where either warped sine is near zero.
+  let lab = fbm(vec3f(q.x * .015, 3.5, q.z * .015), 3);
+  let gap = abs(sin(q.x * .042 + 1.5 * sin(q.z * .018))) * abs(sin(q.z * .038 + .9 * sin(q.x * .016)));
+  var mesa = ss(.55, .64, lab) * ss(.22, .55, gap);
   var clr = 0.;
   let kc = (u.c.x + u.c.y + u.c.z) * 2u;
   for (var i = 0u; i < u.c.w; i++) {
     let a = P[kc + i * 2u]; let b = P[kc + i * 2u + 1u];
     clr = max(clr, 1. - ss(0., b.y, seg2(q.xz, a.xy, a.zw) - b.x));
   }
-  let rad = length(p.xz) + w.x * 14.;
-  let n = fbm(vec3f(q.xz * .0125, 1.7), 4);
-  let ring = ss(156., 172., rad);
-  let plat = max(ss(.5, .565, n) * (1. - clr), ring);
-  let th = g0 + plat * mix(26. + 17. * fbm(vec3f(q.xz * .03, 5.), 2), 60., ring);
-  var d = smax(g0 + 4.5 * ss(10., 0., de) - p.y, dm, 3.);
-  d = smax(d, (th - p.y) * .7, 3.);
-  k = u.c.x * 2u;
-  for (var i = 0u; i < u.c.y; i++) {
+  mesa *= 1. - clr;
+  mesa *= 1. - river;
+  // Parallel sediment dunes on the open basin floor, away from the river and the mesas.
+  let dune = pow(sin(q.x * .16 + q.z * .025) * .5 + .5, 1.6) * 4.2 * (1. - shelf) * (1. - river) * (1. - mesa);
+  var floorY = g0 + shelf * 22. - river * 10. + dune;
+  let ring = ss(148., 166., length(p.xz));
+  floorY = mix(floorY, -1.5, ring);
+  var d = floorY - p.y;
+  d = smax(d, (floorY + mesa * mix(8., 13., shelf) - p.y) * .95, .45);
+  // Authored ice blocks: steep flat tops, not bulbous reef walls.
+  var k = 0u;
+  for (var i = 0u; i < u.c.x; i++) {
     let a = P[k]; let b = P[k + 1u]; k += 2u;
-    var r = p + w * 3. - a.xyz;
-    let cs = cos(a.w); let sn = sin(a.w);
-    r = vec3f(cs * r.x + sn * r.z, r.y / b.z, -sn * r.x + cs * r.z);
-    d = smax(d, b.y - length(vec2f(length(r.xy) - b.x, r.z)), 1.5);
+    let side = b.x - seg2(p.xz, a.xy, a.zw);
+    d = smax(d, smin(side, b.y - p.y, .7), 1.3);
   }
-  let hg = p.y - g0;
-  let rk = mix(.25, 1., ss(.5, 5., hg));
-  d += rk * ((.5 - wor(p * .17 + w * 2.)) * 3.4 + (.5 - wor(p * .41 + 7.)) * 1.3 + (fbm(p * .3, 3) - .5) * 2.2);
-  d += rk * 2.2 * (abs(fract(p.y * .21 + w.y * 2.2) - .5) - .25);
-  for (var i = 0u; i < u.c.z; i++) {
-    let a = P[k]; let b = P[k + 1u]; k += 2u;
-    d = smin(d, seg3(p + w * 2., a.xyz, b.xyz) - a.w, 2.);
-  }
+  // Fractures and block joints instead of round cauliflower bumps.
+  let rk = mix(.35, 1., ss(.5, 6., p.y - g0));
+  d -= rk * ss(.18, .05, wor(vec3f(p.x * .08, p.y * .035, p.z * .08))) * 1.5;
+  let jx = abs(fract(p.x * .05 + w.x) - .5);
+  let jz = abs(fract(p.z * .058 + w.z) - .5);
+  d -= rk * ss(.06, .012, min(jx, jz)) * 1.05;
+  d += rk * (fbm(p * .12, 2) - .5) * .55;
   return min(d, 3. - p.y);
 }
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -196,12 +199,13 @@ const S_G = /*wgsl*/`
 struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f };
 // Liquid methane with a tholin haze: red lingers, blue dies, so the sea goes honey to rust to near-black.
 // Luma of WCOL matches the original ocean colour, so the lighting stays in the same range.
-const SIG = vec3f(.042, .028, .012);
-const KD = vec3f(.014, .030, .078);
-const WCOL = vec3f(.78, .42, .09);
-const KDZ = vec3f(.020, .026, .055);
-const PCOL = vec3f(.62, .28, .16);
-const SUNC = vec3f(.82, .48, .16);
+// Scatter stays amber. Absorption is stronger, so the sea is honey up high, rust in the middle, and near-black deep or far.
+const SIG = vec3f(.026, .015, .007);
+const KD = vec3f(.055, .085, .15);
+const WCOL = vec3f(.92, .48, .09);
+const KDZ = vec3f(.04, .06, .09);
+const PCOL = vec3f(.40, .14, .05);
+const SUNC = vec3f(.62, .34, .10);
 const TAU = 6.2831853;
 const LOW = ${LV > 1};
 fn sat(x: f32) -> f32 { return clamp(x, 0., 1.); }
@@ -211,14 +215,21 @@ fn hs(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
 fn kd(z: f32) -> vec3f { return mix(KD, KDZ, z); }
 fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.034, .026, .022), z); }
 fn fin(c: vec3f) -> vec4f { return vec4f(min(max(c, vec3f(0.)), vec3f(40.)), 1.); }
-const KDF = vec3f(.022, .028, .040);
+const KDF = vec3f(.035, .05, .07);
 fn fogIn(ro: vec3f, rd: vec3f, d: f32, z: f32, sun: vec3f) -> vec3f {
   let k = mix(KD, KDF, z);
-  let a = sg(z) - k * rd.y;
+  let a = max(sg(z) + vec3f(.008) - k * rd.y, vec3f(.006));
   let I = (1. - exp(-a * d)) / a;
   let mu = max(dot(rd, sun), 0.);
   let m2 = mu * mu;
-  return mix(WCOL, PCOL, z) * sg(z) * exp(k * ro.y) * I * (1.22 + .3 * m2 * m2);
+  // Tint from a point along the ray, so looking up goes honey and looking across the deep goes black.
+  let py = ro.y + rd.y * min(d, 36.);
+  let depth = sat(-py / 32.);
+  var tint = mix(vec3f(.95, .5, .1), vec3f(.38, .12, .035), ss(.05, .5, depth));
+  tint = mix(tint, vec3f(.012, .005, .002), ss(.42, 1., depth));
+  tint = mix(tint, mix(PCOL, vec3f(.02, .008, .003), .55), z);
+  let reach = exp(-max(d - 8., 0.) * .016);
+  return tint * sg(z) * I * (.7 + .2 * m2 * m2) * mix(.22, 1., reach);
 }
 `;
 
@@ -263,7 +274,9 @@ fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun
 fn vol(p: vec3f) -> vec4f { return textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.); }
 fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
   let up = n.y * .5 + .5;
-  return mix(vec3f(.62, .34, .10), vec3f(.48, .20, .12), z) * exp(kd(z) * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.010, .004, .001);
+  let depth = sat(-p.y / 34.);
+  let col = mix(vec3f(.5, .26, .07), vec3f(.12, .045, .015), depth);
+  return col * (.28 + .72 * sky) * (.32 + .68 * up * up) * (.45 + .55 * sat(-p.y / 26.)) + vec3f(.006, .002, .001);
 }
 fn zone(p: vec3f) -> f32 { return mix(g.sun.w, textureSampleLevel(tM, sC, p.xz / 384. + .5, 0.).b, .2); }
 fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL, z) * exp(kd(z) * min(p.y, 0.)) * open * (1. - abs(n.y)) * .7; }
@@ -333,7 +346,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb *= (.28 + 1.15 * hgt) * mix(1., .7 + .6 * F.h, fk);
     sgro = -ss(.14, .0, sf) * (1. - abs(on.y)) * 1.2;
     if (mat == 0) {
-      alb = mix(alb, vec3f(.24, .16, .08) * (.6 + .5 * B.h), flt * gm.a * .65);
+      alb = mix(alb, vec3f(.10, .055, .022) * (.55 + .4 * B.h), flt * (.4 + gm.a * .45));
       let mg = flt * sat(gm.r * 1.5 - .45 + (B.c - .5) * 1.6) * ss(.35, .6, A.h) * ss(-34., -40., i.wp.y);
       alb = mix(alb, vec3f(.45, .16, .05) * (.45 + .8 * B.h), mg * .7);
       flu = mg * .4;
@@ -366,6 +379,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(alb, vec3f(.85, .55, .28), ss(.8, 1., i.ao) * .3);
     emi = alb * .035; flu = .85; gloss = .25; bump = 1.5;
   }
+  if (mat == 0) { bump = .22; }
   let rip = select(0., flt * gm.a * cos((i.wp.x * .8 + i.wp.z * .35) * 5. + A.c * 9.) * .65, mat == 0);
   let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + vec3f(.8, sgro, .35) * vec3f(rip, 1., rip))));
   let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp);
@@ -380,6 +394,16 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let H = normalize(V + L);
   c += E * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
   c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
+  let ndv = sat(dot(N, V));
+  let rim = pow(1. - ndv, 2.4);
+  c += vec3f(.55, .26, .07) * rim * .08;
+  if (mat == 3) {
+    // The lander sits under the bright surface. Rim and a warm fill keep the shell, legs and mast readable.
+    c += alb * vec3f(.32, .15, .05) * (.6 + .5 * ndv);
+    c += vec3f(.8, .38, .1) * rim * .5;
+    let lamp = ss(.6, .78, A.c) * ss(.22, .48, B.h);
+    c += vec3f(.75, .32, .08) * lamp * .3;
+  }
   return fin(fog(c, i.wp, z));
 }
 `;

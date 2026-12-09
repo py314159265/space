@@ -207,7 +207,7 @@ const T = buildTerrain(D);
 
 // preset viewpoints (position, look-at), keys 1-6; the world generator dresses the scene around them
 const POSES = [
-  [10, 1.3, 7, -9, -31, -10],
+  [-36, 1.3, 12, 8, -31, -4],
   [50, 1.3, 34, 58, -23, 8],
   [-26, 2.2, -100, 0, -9, -108],
   [-55, 1.5, -18, -60, -30, 8],
@@ -280,7 +280,15 @@ for (const p of POSES) flyPts.push([p[0], -40, p[2]]);
 
 await say('Growing kelp…', 0.73, 2500);
 const Wd = makeWorld(D, T, flyPts, POSES);
-for (const p of POSES) p[1] += Wd.gy(p[0], p[2]);
+for (const p of POSES) {
+  p[1] += Wd.gy(p[0], p[2]);
+  // look at the new seabed ahead, a few metres above the floor, so the valleys stay in frame
+  p[4] = Wd.gy(p[3], p[5]) + 6;
+}
+if (SHOT) {
+  const x = 16, z = -20, gy0 = Wd.gy(x, z);
+  POSES.push([x, gy0 + 7, z, 18, gy0 + 5, 35]);
+}
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 
 await say('Building set pieces…', 0.94, 1200);
@@ -346,7 +354,7 @@ Wd.glints = Wd.volD = Wd.gm = T.vb = T.ib = T.wp = T.wn = 0;
 const PIXMAX = 2560 * 1440, PIXMIN = mob ? 25e4 : 5e5, DETMIN = 0.4;
 let W = 0, H = 0, DW = 0, DH = 0, pix = +SV[1] || (LV > 1 ? 41e4 : mob ? 1280 * 720 : PIXMAX), det = +SV[2] || 1, dynN = 0, dynT = 0, dynG = 0, dynGN = 0, dynBad = 0, dynOk = 0, dynWait = 3;
 let passScene, passRays, passBlur, bgBlur, passPost, bgRays, bgPost, bloomPass = [], bloomBG = [], targets = [];
-let tShot, bShot, shot2d, shotBusy = false, shotGen = 0;
+let tShot, bShot, shot2d, shotBusy = false, shotGen = 0, shotCopied = -1;
 const NB = 6;
 if (!SHOT) ctx = canvas.getContext('webgpu');
 else {
@@ -520,7 +528,7 @@ function render() {
     r = e.beginRenderPass(bloomPass[i]); r.setPipeline(i === 0 ? pDown0 : i < NB ? pDown : pUp); r.setBindGroup(0, bloomBG[i]); r.draw(3); r.end();
   }
   // composite
-  const doShot = SHOT && tShot && !shotBusy;
+  const doShot = SHOT && tShot && !shotBusy && (window.__cam | 0) !== shotCopied;
   passPost.colorAttachments[0].view = doShot || !ctx ? tShot.createView() : ctx.getCurrentTexture().createView();
   r = e.beginRenderPass(passPost); r.setPipeline(pPost); r.setBindGroup(0, bgPost); r.draw(3); r.end();
   let shotCam = 0;
@@ -549,7 +557,7 @@ function render() {
       }
       shot2d.putImageData(img, 0, 0);
       buf.unmap();
-      shotBusy = false; shotGen++; window.__shot = shotGen; window.__gotCam = shotCam;
+      shotBusy = false; shotCopied = shotCam; shotGen++; window.__shot = shotGen; window.__gotCam = shotCam;
       console.log('shot', shotGen, w, h, 'cam', shotCam);
     }).catch((err) => { console.log('shot map', err && err.message); shotBusy = false; });
   }
