@@ -6,7 +6,7 @@ Static site for [space.example.com](https://space.example.com), published with G
 
 The 3D atlas is at [`/probes/`](probes/). Planets are drawn from orbital elements. Spacecraft tracks come from JPL Horizons and are stored in `data/probes.json`. three.js r170 is vendored in `probes/vendor/`.
 
-The phone planetarium is at [`/sky/`](sky/). The coffee game is at [`/coffee/`](coffee/). Two friends can play at [`/battleship/`](battleship/). The methane sea is at [`/titan/`](titan/), a modified derivative of [Abyssal Garden](https://github.com/Noniv/abyssal-garden) by Maksymilian Dendura (MIT). Its licence is `titan/LICENSE`.
+The phone planetarium is at [`/sky/`](sky/). The coffee game is at [`/coffee/`](coffee/). Two friends can play at [`/battleship/`](battleship/). The methane sea is at [`/titan/`](titan/) (v0.9), a modified derivative of [Abyssal Garden](https://github.com/Noniv/abyssal-garden) by Maksymilian Dendura (MIT). Its licence is `titan/LICENSE`.
 
 | Path | Purpose |
 | --- | --- |
@@ -15,7 +15,7 @@ The phone planetarium is at [`/sky/`](sky/). The coffee game is at [`/coffee/`](
 | `sky/` | Phone planetarium |
 | `coffee/` | Phone coffee game |
 | `battleship/` | Two-player game. The page is static. Each table lives in the worker under `battleship/worker/`, addressed from `battleship/config.js`. |
-| `titan/` | Kraken Mare, a WebGPU dive. A modified derivative of Abyssal Garden (Maksymilian Dendura, MIT). Source is in `titan/source/`, the licence is `titan/LICENSE`, and the build writes `titan/index.html`. |
+| `titan/` | Kraken Mare v0.9, a WebGPU dive. A modified derivative of Abyssal Garden (Maksymilian Dendura, MIT). Source is in `titan/source/`, the licence is `titan/LICENSE`, and the build writes `titan/index.html`. |
 | `data/probes.json` | Bundled Horizons tracks |
 | `scripts/fetch_probes.py` | Refresh those tracks |
 | `.github/workflows/update-probes.yml` | Daily update, committed back to this repo |
