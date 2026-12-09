@@ -44,6 +44,7 @@
   let shoreEdge = null;
   let sandEdge = null;
   let oceanTint = null;
+  let shallowRamp = null;
   let wetGloss = null;
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
@@ -512,8 +513,15 @@
     const dh = ih * scale;
     const photoHorizon = 0.386;
     let dy = h * 0.33 - photoHorizon * dh;
-    if (dy > 0) dy = 0;
-    if (dy + dh < h) dy = h - dh;
+    if (dy > 0) {
+      const cover = h / (ih * (1 - photoHorizon));
+      const scale2 = Math.max(scale, cover);
+      const dw2 = iw * scale2;
+      const dh2 = ih * scale2;
+      dy = h * 0.33 - photoHorizon * dh2;
+      ctx.drawImage(img, (w - dw2) / 2, dy, dw2, dh2);
+      return true;
+    }
     ctx.drawImage(img, (w - dw) / 2, dy, dw, dh);
     return true;
   }
@@ -594,6 +602,18 @@
     oc.fillRect(0, 0, 512, 180);
     oc.globalAlpha = 1;
 
+    shallowRamp = document.createElement("canvas");
+    shallowRamp.width = 128;
+    shallowRamp.height = 4;
+    const rc = shallowRamp.getContext("2d");
+    const ramp = rc.createLinearGradient(0, 0, 128, 0);
+    ramp.addColorStop(0, "rgba(24, 78, 78, 0.42)");
+    ramp.addColorStop(0.45, "rgba(46, 118, 114, 0.18)");
+    ramp.addColorStop(0.78, "rgba(150, 196, 184, 0.28)");
+    ramp.addColorStop(1, "rgba(198, 224, 214, 0.4)");
+    rc.fillStyle = ramp;
+    rc.fillRect(0, 0, 128, 4);
+
     wetGloss = document.createElement("canvas");
     wetGloss.width = 16;
     wetGloss.height = 64;
@@ -626,7 +646,7 @@
     const ocean = art["tex-ocean"];
     const horizonY = h * 0.33;
     const drop = h * 0.86;
-    const step = 4;
+    const step = 2;
     const spread = Math.min(w * 0.48, h * 0.52);
     for (let y = horizonY; y < h; y += step) {
       const u = (y + step * 0.5 - horizonY) / drop;
@@ -644,8 +664,9 @@
       const xRight = mid + 7.2 * s * spread;
       const src = ((distance * 42 + z * 42) % 512 + 512) % 512;
       const srcY = Math.min(508, src | 0);
-      const seaFade = smooth01((y - horizonY) / (h * 0.38));
-      const sandFade = smooth01((y - horizonY) / (h * 0.34));
+      if (y < horizonY) continue;
+      const seaFade = smooth01((y - horizonY - 5) / (h * 0.38));
+      const sandFade = smooth01((y - horizonY - 5) / (h * 0.34));
       const seaImg = oceanTint || ocean;
       if (xRight > xSand0 && sandFade > 0.02) {
         ctx.globalAlpha = sandFade;
@@ -671,10 +692,10 @@
           ctx.fillStyle = "rgb(198, 222, 210)";
           ctx.fillRect(Math.max(0, x0), y, Math.min(xOff, x1) - Math.max(0, x0), step + 1);
         }
-        ctx.globalAlpha = seaFade * 0.22;
-        ctx.fillStyle = "rgb(150, 196, 180)";
-        const shall0 = mid + (edge - 0.85) * s * spread;
-        if (xOff > shall0) ctx.fillRect(Math.max(0, shall0), y, xOff - Math.max(0, shall0), step + 1);
+        if (shallowRamp && xOff > 4) {
+          ctx.globalAlpha = seaFade * 0.85;
+          ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step + 1);
+        }
       }
       if (shoreEdge && xFeather1 > xSand0) {
         ctx.globalAlpha = Math.min(1, seaFade + 0.15);
@@ -714,12 +735,13 @@
         const z1 = z0 + 0.5;
         const p0 = proj(shoreAt(z0) + inset, 0, z0);
         const p1 = proj(shoreAt(z1) + inset, 0, z1);
-        if (p1.sy < horizonY + 6) continue;
+        if (p0.sy < horizonY + 4 || p1.sy < horizonY + 4) continue;
+        const depth = Math.min(1, (Math.min(p0.sy, p1.sy) - horizonY) / 18);
         const s0 = FOCAL / (FOCAL + z0);
         ctx.beginPath();
         ctx.moveTo(p0.sx, p0.sy);
         ctx.lineTo(p1.sx, p1.sy);
-        ctx.strokeStyle = `rgba(255,255,255,${layer === 1 ? 0.28 : 0.14})`;
+        ctx.strokeStyle = `rgba(255,255,255,${(layer === 1 ? 0.28 : 0.14) * depth})`;
         ctx.lineWidth = (layer === 1 ? 2.2 : 5) * (0.35 + s0 * 2.4);
         ctx.stroke();
       }
