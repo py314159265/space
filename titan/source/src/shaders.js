@@ -359,11 +359,12 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     emi = vec3f(.10, .04, .015) * ss(.5, .85, sk2.a);
     gloss = .72; bump = .35;
   } else if (mat == 3) {
-    // crashed lander: scorched gold insulation and dull metal
-    alb = mix(vec3f(.28, .16, .08), vec3f(.78, .52, .22), Wd.b) * (.75 + .35 * B.h);
-    alb = mix(alb, vec3f(.86, .78, .62), ss(.5, .78, A.c) * .65);
-    alb = mix(alb, vec3f(.22, .09, .04), ss(.22, .0, B.h) * .4);
-    gloss = .4; bump = .5;
+    // weathered thermal protection under the same sediment as the seabed. Not emissive.
+    let bare = mix(vec3f(.15, .11, .08), vec3f(.26, .18, .12), sat(B.h));
+    alb = mix(bare, vec3f(.10, .055, .022), .62);
+    alb *= .72 + .28 * A.h;
+    gloss = .06; bump = .16;
+    emi = vec3f(0.); flu = 0.;
   } else if (mat == 4) {
     let hue = fract(sd * 7.31);
     alb = mix(vec3f(.35, .12, .04), vec3f(.55, .28, .06), fract(hue * 3.));
@@ -394,16 +395,6 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let H = normalize(V + L);
   c += E * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
   c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
-  let ndv = sat(dot(N, V));
-  let rim = pow(1. - ndv, 2.4);
-  c += vec3f(.55, .26, .07) * rim * .08;
-  if (mat == 3) {
-    // The lander sits under the bright surface. Rim and a warm fill keep the shell, legs and mast readable.
-    c += alb * vec3f(.32, .15, .05) * (.6 + .5 * ndv);
-    c += vec3f(.8, .38, .1) * rim * .5;
-    let lamp = ss(.6, .78, A.c) * ss(.22, .48, B.h);
-    c += vec3f(.75, .32, .08) * lamp * .3;
-  }
   return fin(fog(c, i.wp, z));
 }
 `;

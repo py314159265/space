@@ -208,7 +208,7 @@ const T = buildTerrain(D);
 // preset viewpoints (position, look-at), keys 1-6; the world generator dresses the scene around them
 const POSES = [
   [-36, 1.3, 12, 8, -31, -4],
-  [50, 1.3, 34, 58, -23, 8],
+  [50, 1.3, 34, 54, -23, 20],
   [-26, 2.2, -100, 0, -9, -108],
   [-55, 1.5, -18, -60, -30, 8],
   [10, 1.2, -62, 6, -22, -90],
@@ -285,9 +285,14 @@ for (const p of POSES) {
   // look at the new seabed ahead, a few metres above the floor, so the valleys stay in frame
   p[4] = Wd.gy(p[3], p[5]) + 6;
 }
+// viewpoint 2 looks down onto the probe, so the sunlit shield is the face we see
+POSES[1][1] += 10;
+POSES[1][4] = Wd.gy(POSES[1][3], POSES[1][5]) + 1.2;
 if (SHOT) {
   const x = 16, z = -20, gy0 = Wd.gy(x, z);
   POSES.push([x, gy0 + 7, z, 18, gy0 + 5, 35]);
+  const lx = 54, lz = 20, ly = Wd.gy(lx, lz);
+  POSES.push([49, Wd.gy(49, 27) + 6.5, 27, lx, ly + 1.2, lz]);
 }
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 

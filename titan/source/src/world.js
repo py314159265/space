@@ -295,7 +295,7 @@ function makeWorld(D, T, flyPts, POSES) {
   // --- set pieces
   const gy = (x, z) => { const f = floorsAt(x, z); return f.length ? f[0] : -45; };
   solid(10, -16, gy(-16, 4) - 0.5, 4, 1, qMul(qAxis(0, 1, 0, 1.2), qMul(qAxis(0, 0, 1, 0.16), qAxis(1, 0, 0, -0.3))), 2, 0.3, 1, 0);          // alien landmark on the ice shore, cliff beyond it
-  solid(11, 59.5, gy(59.5, 6) + 1.1, 6, 2, qMul(qAxis(0, 1, 0, -PI / 2), qMul(qAxis(0, 0, 1, -0.1), qAxis(1, 0, 0, 0.32))), 3, 0.5, 1, 0); // crashed lander on the ice
+  solid(11, 54, gy(54, 20) + 2.1, 20, 1.55, qMul(qAxis(0, 1, 0, 2.2), qAxis(1, 0, 0, 0.28)), 3, 0.5, 1, 0); // crashed probe resting on its shield
   // barrel sponges in front of viewpoint 4, small sponges around the fluke base
   rseed(12);
   for (const b of [[7, 3.2, 1.3, 4], [8.4, 4.6, 1.0, 6], [9.6, 2.6, 1.5, 4], [11, 5, 1.1, 5], [8, -3.6, 1.2, 4], [12.5, 2, 1.2, 6], [9, 3.9, 0.8, 4]]) { const p = rel(3, b[0], b[1]), c = POSES[3]; let ux = (c[0] - p[0]) * 0.07, uz = (c[2] - p[1]) * 0.07; const l = hypot(ux, 1, uz); solid(b[3], p[0], gy(p[0], p[1]) - 0.1, p[1], b[2], qFromY(ux / l, 1 / l, uz / l), 4, rnd(), 1, 0); }
@@ -463,31 +463,26 @@ function meshFluke() {
   }
   return { vb, ib: new Uint32Array(sn.idx), nv: sn.nv };
 }
-// crashed Huygens-like lander: heat shield, descent shell, three legs, a bent mast, a torn canopy
+// crashed Huygens-like probe: aeroshell, descent body, three legs, a parachute lying beside it
 function meshShip() {
-  const m = new Mesh(), R = 5.4, NR = 9, NA = 22, rings = [];
+  const m = new Mesh(), R = 5.2, NR = 8, NA = 20, rings = [];
   for (let j = 0; j <= NR; j++) {
-    const t = j / NR, y = -1.6 + 2.4 * t * t, rad = R * sin(t * 1.2), ring = [];
+    const t = j / NR, y = -1.35 + 1.7 * t * t, rad = R * sin(t * 1.15), ring = [];
     for (let k = 0; k < NA; k++) {
-      const a = k / NA * TAU, wob = 1 + 0.035 * sin(a * 3 + j);
-      ring.push(m.v(rad * wob * cos(a), y, rad * wob * sin(a)));
+      const a = k / NA * TAU, nick = 1 + 0.018 * sin(a * 4 + j * 0.7);
+      ring.push(m.v(rad * nick * cos(a), y, rad * nick * sin(a)));
     }
     rings.push(ring);
   }
   for (let j = 0; j < NR; j++) for (let k = 0; k < NA; k++) { const k2 = (k + 1) % NA; m.quad(rings[j][k], rings[j][k2], rings[j + 1][k2], rings[j + 1][k]); }
-  m.tube([[0, 0.4, 0], [0.15, 2.5, 0.1]], (k) => 1.45 - k * 0.28, 14, true);
-  m.tube([[0, 2.35, 0], [0.1, 2.6, 0]], () => 1.9, 14, true);
-  for (let k = 0; k < 18; k++) {
-    const a = k / 18 * TAU, a2 = (k + 1) / 18 * TAU;
-    m.tube([[cos(a) * 5.15, 0.55, sin(a) * 5.15], [cos(a2) * 5.15, 0.55, sin(a2) * 5.15]], () => 0.16, 4, false);
-  }
+  m.tube([[0, 0.15, 0], [0.05, 1.65, 0.04]], (k) => 1.32 - k * 0.22, 12, true);
+  m.tube([[0, 1.55, 0], [0.03, 1.82, 0]], () => 1.5, 12, true);
   for (let i = 0; i < 3; i++) {
-    const a = i / 3 * TAU + 0.5, x = cos(a), z = sin(a);
-    m.tube([[x * 1.2, 0.5, z * 1.2], [x * 6.4, -2.6, z * 6.4], [x * 7.4, -3.1, z * 7.4]], (k) => 0.2 - k * 0.04, 6, true);
-    m.tube([[x * 6.6, -2.9, z * 6.6], [x * 8.2, -3.15, z * 8.2]], () => 0.1, 5, true);
+    const a = i / 3 * TAU + 0.6, x = cos(a), z = sin(a);
+    m.tube([[x * 1.05, 0.65, z * 1.05], [x * 4.4, -1.05, z * 4.4], [x * 5.15, -1.35, z * 5.15]], (k) => 0.15 - k * 0.03, 5, true);
+    m.tube([[x * 4.7, -1.25, z * 4.7], [x * 5.7, -1.42, z * 5.7]], () => 0.07, 4, true);
   }
-  m.tube([[0.15, 2.6, 0.05], [0.55, 4.4, 0.3], [1.5, 5.1, 0.85]], (k) => 0.12 - k * 0.02, 6, true);
-  m.tube([[-2.8, 1.6, 1.6], [-4.4, 0.2, 2.8], [-5.6, -1.3, 3.3]], (k) => 0.85 - k * 0.45, 8, false);
+  m.tube([[-3.6, -0.55, 2.2], [-5.4, -1.15, 3.5], [-6.6, -1.3, 2.7]], (k) => 0.9 - k * 0.25, 7, false);
   return m;
 }
 // manta ray: span along x (half span = 1), nose +z; aux = span coordinate for the flap animation
