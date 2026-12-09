@@ -196,12 +196,13 @@ const S_G = /*wgsl*/`
 struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f };
 // Liquid methane with a tholin haze: red lingers, blue dies, so the sea goes honey to rust to near-black.
 // Luma of WCOL matches the original ocean colour, so the lighting stays in the same range.
-const SIG = vec3f(.042, .028, .012);
-const KD = vec3f(.014, .030, .078);
-const WCOL = vec3f(.78, .42, .09);
-const KDZ = vec3f(.020, .026, .055);
-const PCOL = vec3f(.62, .28, .16);
-const SUNC = vec3f(.82, .48, .16);
+// Scatter stays amber. Absorption is stronger, so the sea is honey up high, rust in the middle, and near-black deep or far.
+const SIG = vec3f(.026, .015, .007);
+const KD = vec3f(.055, .085, .15);
+const WCOL = vec3f(.92, .48, .09);
+const KDZ = vec3f(.04, .06, .09);
+const PCOL = vec3f(.40, .14, .05);
+const SUNC = vec3f(.62, .34, .10);
 const TAU = 6.2831853;
 const LOW = ${LV > 1};
 fn sat(x: f32) -> f32 { return clamp(x, 0., 1.); }
@@ -211,14 +212,21 @@ fn hs(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
 fn kd(z: f32) -> vec3f { return mix(KD, KDZ, z); }
 fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.034, .026, .022), z); }
 fn fin(c: vec3f) -> vec4f { return vec4f(min(max(c, vec3f(0.)), vec3f(40.)), 1.); }
-const KDF = vec3f(.022, .028, .040);
+const KDF = vec3f(.035, .05, .07);
 fn fogIn(ro: vec3f, rd: vec3f, d: f32, z: f32, sun: vec3f) -> vec3f {
   let k = mix(KD, KDF, z);
-  let a = sg(z) - k * rd.y;
+  let a = max(sg(z) + vec3f(.008) - k * rd.y, vec3f(.006));
   let I = (1. - exp(-a * d)) / a;
   let mu = max(dot(rd, sun), 0.);
   let m2 = mu * mu;
-  return mix(WCOL, PCOL, z) * sg(z) * exp(k * ro.y) * I * (1.22 + .3 * m2 * m2);
+  // Tint from a point along the ray, so looking up goes honey and looking across the deep goes black.
+  let py = ro.y + rd.y * min(d, 36.);
+  let depth = sat(-py / 32.);
+  var tint = mix(vec3f(.95, .5, .1), vec3f(.38, .12, .035), ss(.05, .5, depth));
+  tint = mix(tint, vec3f(.012, .005, .002), ss(.42, 1., depth));
+  tint = mix(tint, mix(PCOL, vec3f(.02, .008, .003), .55), z);
+  let reach = exp(-max(d - 8., 0.) * .016);
+  return tint * sg(z) * I * (.7 + .2 * m2 * m2) * mix(.22, 1., reach);
 }
 `;
 
@@ -263,7 +271,9 @@ fn sunE(y: f32, z: f32) -> vec3f { return SUNC * exp(kd(z) * (min(y, 0.) / g.sun
 fn vol(p: vec3f) -> vec4f { return textureSampleLevel(tV, sC, (p - vec3f(-192., -56., -192.)) / vec3f(384., 60., 384.), 0.); }
 fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
   let up = n.y * .5 + .5;
-  return mix(vec3f(.62, .34, .10), vec3f(.48, .20, .12), z) * exp(kd(z) * min(p.y, 0.) * 1.2) * (.3 + .7 * sky) * (.24 + .76 * up * up) * 1.3 * (.55 + .45 * sat(-p.y / 30.)) + vec3f(.010, .004, .001);
+  let depth = sat(-p.y / 34.);
+  let col = mix(vec3f(.5, .26, .07), vec3f(.12, .045, .015), depth);
+  return col * (.28 + .72 * sky) * (.32 + .68 * up * up) * (.45 + .55 * sat(-p.y / 26.)) + vec3f(.006, .002, .001);
 }
 fn zone(p: vec3f) -> f32 { return mix(g.sun.w, textureSampleLevel(tM, sC, p.xz / 384. + .5, 0.).b, .2); }
 fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return mix(WCOL, PCOL, z) * exp(kd(z) * min(p.y, 0.)) * open * (1. - abs(n.y)) * .7; }
@@ -380,125 +390,155 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   let H = normalize(V + L);
   c += E * (.25 + ca) * pow(sat(dot(N, H)), mix(10., 70., gloss)) * gloss * ndl * 1.8;
   c += (amb(i.wp, reflect(-V, N), v1.g, z) + side(i.wp, reflect(-V, N), sat((v2.r - .5) * 2.7), z)) * ao * (.08 + gloss) * .6 * pow(1. - sat(dot(N, V)), 2.5);
+  let ndv = sat(dot(N, V));
+  let rim = pow(1. - ndv, 2.4);
+  c += vec3f(.55, .26, .07) * rim * .08;
+  if (mat == 3) {
+    // The lander sits under the bright surface. Rim and a warm fill keep the shell, legs and mast readable.
+    c += alb * vec3f(.32, .15, .05) * (.6 + .5 * ndv);
+    c += vec3f(.8, .38, .1) * rim * .5;
+    let lamp = ss(.6, .78, A.c) * ss(.22, .48, B.h);
+    c += vec3f(.75, .32, .08) * lamp * .3;
+  }
   return fin(fog(c, i.wp, z));
 }
 `;
 
-// ---------------------------------------------------------------- leaves (kelp, grasses, ground cover)
+// ---------------------------------------------------------------- crystal forest (same instances as the kelp: columns, branching shards, ground clusters)
 const W_LEAF = S_B + /*wgsl*/`
-override ROWS: f32 = 7.;
+override ROWS: f32 = 18.;
 override FAR: f32 = 150.;
 struct LI { @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: vec4f };
 struct LO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f,
   @location(3) @interpolate(flat) col: vec3f, @location(4) @interpolate(flat) pr: vec4f,
   @location(5) @interpolate(flat) sd: vec2f, @location(6) @interpolate(flat) spc: vec3f };
-fn sway(p: vec2f, h: f32, t: f32) -> vec2f {
-  let ph = dot(p, vec2f(.031, .017));
-  let a = .024 * pow(max(h, 0.), 1.25);
-  return a * (vec2f(sin(t * .5 + ph + h * .09), cos(t * .37 + ph * 1.3 + h * .07)) + .35 * vec2f(sin(t * 1.3 + ph * 3. + h * .3), cos(t * 1.1 + ph * 2. + h * .23)));
-}
-fn shape2(v: f32) -> f32 { return sin(3.14159 * sat(v)); }
 fn pal(h: f32) -> vec3f {
   if (h < .3) { return vec3f(1., .55, .12); }
   if (h < .6) { return vec3f(.95, .28, .55); }
   if (h < .8) { return vec3f(.45, .85, 1.); }
   return vec3f(1., .78, .32);
 }
+fn nrm(v: vec3f) -> vec3f { let l = length(v); return select(v / l, vec3f(0., 1., 0.), l < 1e-4); }
 @vertex fn vs(@builtin(vertex_index) vi: u32, i: LI) -> LO {
   var o: LO;
-  let u = f32(vi & 1u) * 2. - 1.; let v = sin(f32(vi >> 1u) / (ROWS - 1.) * 1.5708);
   let ty = i32(i.c.x * 255. + .5); let s1 = i.c.y; let s2 = i.c.z;
-  let t = g.cam.w;
-  let len = i.a.w; let hA = i.b.w;
+  let len = i.a.w;
   let cy = cos(i.b.x); let sy = sin(i.b.x); let ct = cos(i.b.y); let st = sin(i.b.y);
   let d = vec3f(st * cy, ct, st * sy); let pe = vec3f(ct * cy, -st, ct * sy); let sd = vec3f(-sy, 0., cy);
-  // per type: x sparkle prob, y translucency, z iridescence, w emissive
-  var col = vec3f(0.); var pr = vec4f(0.); var spc = vec3f(0.); var shp = vec2f(.75, .7); var wav = 1.; var fls = 1.;
-  let hsel = hs(s1 * 13.7 + s2 * 71.3);
-  switch ty {
-    case 0 { col = mix(vec3f(.16, .07, .02), vec3f(.06, .04, .05), s1); col = mix(col, vec3f(.55, .22, .05), step(.72, s2)); pr = vec4f(.24, .9, 0., .04); spc = pal(hsel * .72); shp = vec2f(.5, .32); wav = 1.9; }
-    case 1 { col = vec3f(.12, .07, .03); pr = vec4f(0., .2, 0., .02); shp = vec2f(.05, .1); wav = .3; fls = .3; }
-    case 2 { col = mix(vec3f(.04, .12, .14), vec3f(.10, .20, .18), s1); col = mix(col, vec3f(.28, .08, .18), step(.85, s2)); pr = vec4f(.05, 1.0, .25, .035); spc = vec3f(.45, .85, .95); shp = vec2f(.45, .35); wav = 2.2; }
-    case 3 { col = mix(vec3f(.04, .03, .06), vec3f(.08, .03, .07), s1); col = mix(col, vec3f(.14, .04, .10), step(.8, s2)); pr = vec4f(.2, .85, .55, .05); spc = mix(vec3f(.7, .3, .9), vec3f(.3, .85, .55), step(.6, hsel)); shp = vec2f(.7, .6); wav = 2.4; }
-    case 4 { col = mix(vec3f(.32, .14, .03), vec3f(.48, .22, .05), s1); pr = vec4f(.2, 1., .1, .03); spc = vec3f(1., .7, .3); shp = vec2f(.5, .4); wav = 1.8; }
-    case 5 { col = mix(vec3f(.42, .08, .20), vec3f(.24, .06, .32), step(.7, s1)); col = mix(col, vec3f(.62, .18, .28), step(.75, s2)); pr = vec4f(.22, .8, 0., .16); spc = vec3f(1., .4, .55); shp = vec2f(.6, .6); fls = 2.; }
-    case 6 { col = mix(vec3f(.40, .10, .06), vec3f(.62, .22, .08), s1); pr = vec4f(.06, 1., 0., .08); spc = vec3f(1., .55, .25); shp = vec2f(.4, .3); wav = 2.; }
-    default { col = mix(vec3f(.08, .14, .16), vec3f(.16, .26, .20), s1); pr = vec4f(.1, .9, .2, .05); spc = vec3f(.4, .9, .75); shp = vec2f(.6, .5); }
-  }
-  pr.x = step(hs(s1 * 91.7 + s2 * 37.1 + i.b.x), pr.x);
-  let k = (i.c.w - .3) * 2.0 + sin(t * (.8 + s1) * fls + s2 * 40. + hA * .25) * .10 * fls;
-  let wph = v * (3. + 5. * s2) + s1 * 30. + t * 1.1;
-  let wv = sin(wph) * .12 * wav;
-  let kq = k * 1.7; let ka = select(kq, .06, abs(kq) < .06);
-  let sK = sin(ka * v); let cK = cos(ka * v);
-  let c = i.a.xyz + len * (d * (sK / ka) + pe * ((1. - cK) / ka + wv * v));
-  let sl = sK + wv + cos(wph) * .10 * wav * v * (3. + 5. * s2);
-  let N = normalize(pe * cK - d * sl); let T0 = normalize(d * cK + pe * sl);
-  let tw = (s1 - .5) * 2.4 * v + sin(t * .9 + s2 * 20.) * .25 * v;
-  let S = sd * cos(tw) + N * sin(tw); let N2 = N * cos(tw) - sd * sin(tw);
-  let shape = pow(max(sin(3.14159 * pow(v, shp.x)), 0.), shp.y);
-  let shp_ = g.res.x == 0.;
+  let column = ty == 1;
+  var rad = select(max(i.b.z * .9, .04), max(i.b.z * 2.2, .28), column);
+  let tip = select(.05 + .1 * s2, .82, column);
+  let spin = (s1 * 2.2 - .35) * select(1.15, .4, column);
+  let ang0 = s2 * TAU;
   let cd = distance(i.a.xyz, g.cam.xyz); let far = FAR * g.mis.z;
-  let nearK = select(1. - ss(26., 40., cd), 0., shp_);
-  let farK = select((1. - ss(far * .8, far, cd)) * ss(.6, 2.2, distance(c, g.cam.xyz)) * ss(len * 1.1 + .5, len * 2.2 + 1.2, distance(i.a.xyz + d * (len * .5), g.cam.xyz)), 1., shp_);
-  let ruf = sin(v * 10. + s2 * 30. + t * .6) * i.b.z * .36 * u * shape2(v) * nearK;
-  var p = c + S * (u * farK * select(i.b.z * .5 * shape, select(max(i.b.z * .5, .09) * shape, 0., ty == 1), shp_));
-  p += N2 * ruf;
-  let sw = sway(i.a.xz, hA + (p.y - i.a.y), t);
-  p.x += sw.x; p.z += sw.y;
-  o.cp = g.vp * vec4f(p, 1.); o.wp = p; o.n = normalize(N2 + S * u * .55 - T0 * cos(v * 10. + s2 * 30. + t * .6) * u * .7 * nearK); o.uv = vec2f(u, v);
-  o.col = col; o.pr = pr; o.sd = vec2f(s1, s2); o.spc = spc;
+  let farK = select(1. - ss(far * .72, far, cd), 1., g.res.x == 0.);
+  rad *= max(farK, .02);
+  let nv = u32(ROWS);
+  var local = vec3f(0.);
+  var faceN = d;
+  var along = 0.;
+  if (nv >= 18u) {
+    // triangular prism, tip twisted so some columns and shards grow as slow helices
+    let side = vi / 6u; let sub = vi % 6u;
+    var csel = 0u;
+    if (sub == 0u || sub == 3u) { along = 0.; csel = 0u; }
+    else if (sub == 1u) { along = 0.; csel = 1u; }
+    else if (sub == 2u || sub == 4u) { along = 1.; csel = 1u; }
+    else { along = 1.; csel = 0u; }
+    let aA = ang0 + f32(side) * TAU / 3.;
+    let aB = aA + TAU / 3.;
+    let ang = select(aA, aB, csel == 1u) + along * spin;
+    let belly = sin(along * 3.14159);
+    let rr = rad * mix(1., tip, along) * (1. + select(.22, .06, column) * belly);
+    local = d * (len * along) + (pe * cos(ang) + sd * sin(ang)) * rr;
+    let midA = aA + spin * .5; let midB = aB + spin * .5;
+    let outward = pe * (cos(midA) + cos(midB)) + sd * (sin(midA) + sin(midB));
+    faceN = nrm(outward + d * (1. - tip) * .5);
+  } else if (nv >= 12u) {
+    // chunky tetrahedral shard for the mid band
+    let face = vi / 3u; let sub = vi % 3u;
+    let ids = array<u32, 12>(0u, 1u, 2u, 0u, 2u, 3u, 0u, 3u, 1u, 1u, 3u, 2u);
+    let ia = ids[face * 3u]; let ib = ids[face * 3u + 1u]; let ic = ids[face * 3u + 2u];
+    let c0 = d * len + (pe * cos(ang0) + sd * sin(ang0)) * rad * .3;
+    let c1 = (pe * cos(ang0) + sd * sin(ang0)) * rad;
+    let c2 = (pe * cos(ang0 + 2.15) + sd * sin(ang0 + 2.15)) * rad * .9;
+    let c3 = (pe * cos(ang0 + 4.2) + sd * sin(ang0 + 4.2)) * rad * .72 + d * len * .12;
+    var p0 = c0; if (ia == 1u) { p0 = c1; } else if (ia == 2u) { p0 = c2; } else if (ia == 3u) { p0 = c3; }
+    var p1 = c0; if (ib == 1u) { p1 = c1; } else if (ib == 2u) { p1 = c2; } else if (ib == 3u) { p1 = c3; }
+    var p2 = c0; if (ic == 1u) { p2 = c1; } else if (ic == 2u) { p2 = c2; } else if (ic == 3u) { p2 = c3; }
+    local = select(p0, select(p1, p2, sub == 2u), sub != 0u);
+    faceN = nrm(cross(p1 - p0, p2 - p0));
+    along = sat(dot(local, d) / max(len, .05));
+  } else {
+    // thin wedge: far crystals and the shadow
+    let sub = vi % 3u; let back = vi >= 3u;
+    let left = (pe * cos(ang0) + sd * sin(ang0)) * rad;
+    let right = (pe * cos(ang0 + 2.5) + sd * sin(ang0 + 2.5)) * rad * .85;
+    let tipP = d * len;
+    var a = left;
+    if (sub == 1u) { a = select(right, left, back); } else if (sub == 2u) { a = tipP; } else { a = select(left, right, back); }
+    if (back) { a += (pe * cos(ang0 + 1.2) + sd * sin(ang0 + 1.2)) * rad * .18; }
+    local = a;
+    faceN = nrm(cross(right - left, tipP - left));
+    if (back) { faceN = -faceN; }
+    along = sat(dot(local, d) / max(len, .05));
+  }
+  let p = i.a.xyz + local;
+  let hue = hs(s1 * 5.1 + s2 * 9.3);
+  let ice = mix(vec3f(.42, .5, .58), vec3f(.5, .42, .32), hue);
+  o.cp = g.vp * vec4f(p, 1.); o.wp = p; o.n = faceN; o.uv = vec2f(along, hue);
+  o.col = ice; o.pr = vec4f(step(.8, hue), .55, step(.62, s2), select(.015, .004, column)); o.sd = vec2f(s1, s2); o.spc = pal(hue);
   return o;
 }
 struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) col: vec3f };
 @vertex fn vsGl(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> GO {
   var o: GO; let q = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2. - 1.; let t = g.cam.w;
-  var p = a.xyz; let sw = sway(a.xz, a.w, t); p.x += sw.x; p.z += sw.y;
-  p += .1 * vec3f(sin(t * .7 + b.x * 50.), sin(t * .9 + b.x * 70.), cos(t * .8 + b.x * 90.));
+  let p = a.xyz;
   let d = length(p - g.cam.xyz);
   if (d > 120. || dot(p - g.cam.xyz, g.fwd.xyz) < -1.) { o.cp = vec4f(0., 0., 2., 1.); return o; }
-  let tw = pow(.5 + .5 * sin(t * (.35 + .9 * hs(b.x)) + b.x * 100.), 4.);
-  let sz = min(max(b.z, d * .0026), d * .0045);
+  // Slow breath, not a strobe. The glint itself moves with the camera in the crystal shader.
+  let tw = .55 + .45 * sin(t * .18 + b.x * 8.);
+  let sz = min(max(b.z, d * .0022), d * .0036);
   let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * sz;
   o.cp = g.vp * vec4f(w, 1.); o.uv = q;
   let z = zone(p);
-  let lit = .3 + 1.8 * shadow1(p) * sunE(p.y, z).g;
+  let lit = .35 + shadow1(p) * sunE(p.y, z).r;
   let e = b.z / sz;
-  o.col = pal(b.y) * (.12 + tw * 1.7) * lit * e * e * exp(-SIG.g * d) * ss(.4, 1.5, d) * 17.;
+  o.col = pal(b.y) * (.25 + tw * .45) * lit * e * e * exp(-SIG.r * d) * ss(.4, 1.5, d) * 1.6;
   return o;
 }
 @fragment fn fsGl(i: GO) -> @location(0) vec4f {
   let r = dot(i.uv, i.uv);
-  return vec4f(min(i.col * exp(-r * 7.) * (1. - ss(.7, 1., r)), vec3f(10.)), 0.);
+  return vec4f(min(i.col * exp(-r * 7.) * (1. - ss(.7, 1., r)), vec3f(1.2)), 0.);
 }
 @fragment fn fs(i: LO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
-  let dist = length(i.wp - g.cam.xyz);
-  let ca = caus2(i.wp, dist);
   var n = normalize(i.n); if (!ff) { n = -n; }
   let V = normalize(g.cam.xyz - i.wp); let L = g.sun.xyz;
   let z = zone(i.wp);
-  let lt = textureSample(tD, sR, vec2f(i.uv.x * .13 + i.sd.x * 3.7, i.uv.y * .8 + i.sd.y * 5.3));
-  let vv = vol(i.wp + vec3f(0., .8, 0.));
-  let E = sunE(i.wp.y, z) * shadow1(i.wp + L * .3);
-  let ndl = dot(n, L);
-  var alb = i.col * (.72 + .28 * ss(0., .25, abs(i.uv.x))) * mix(.5, 1.12, i.uv.y) * (1. - .45 * ss(30., 8., dist) * ss(.6, 1., sin(i.uv.y * 40. - abs(i.uv.x) * 7. + i.sd.x * 40.))) * (.58 + .42 * ss(0., .13, abs(i.uv.x))) * (.5 + 1.0 * lt.b) * (.65 + .7 * lt.a);
+  let vv = vol(i.wp + vec3f(0., .6, 0.));
+  let E = sunE(i.wp.y, z) * (.35 + .65 * shadow1(i.wp + L * .25));
+  let ndl = sat(dot(n, L));
   let ndv = sat(dot(n, V));
-  let ir = .5 + .5 * cos(TAU * (vec3f(0., .33, .67) + ndv * 1.1 + i.sd.x * .22 + i.uv.y * .5 + .55));
-  alb = mix(alb, alb * .5 + ir * vec3f(.15, .13, .30), i.pr.z * (1. - ndv) * .8);
-  let tr = (max(-ndl, 0.) * .85 + .15) * i.pr.y;
-  let trc = alb * mix(vec3f(1.), vec3f(1.55, .85, .32), sat(i.pr.y) * (1. - i.pr.z));
-  let aov = sat((vv.r - .5) * 6.) * mix(.4, 1., i.uv.y);
-  let am = (amb(i.wp, n, vv.g, z) + amb(i.wp, -n, vv.g, z) * i.pr.y * .55 * vec3f(1.1, 1.15, .7) + side(i.wp, n, sat((vv.r - .5) * 4.), z) * .6) * (.3 + .7 * aov);
-  var c = E * (.06 + ca * 1.5) * (alb * max(ndl, 0.) + trc * tr) + alb * am;
   let H = normalize(V + L);
-  c += E * (pow(sat(dot(n, H)), 40.) * (.45 + ir * i.pr.z * 2.) + pow(sat(dot(n, H)), 9.) * .07) + am * ir * i.pr.z * pow(1. - ndv, 3.) * 1.5;
-  c += E * trc * i.pr.y * pow(sat(dot(-V, L)), 3.) * 1.2;
-  c += alb * i.pr.w * (.5 + 3. * dot(am + E * .3, vec3f(.55, .32, .08)));
-  // sparkle: whole-leaf glints that twinkle slowly
-  let tw = pow(.5 + .5 * sin(g.cam.w * (.5 + i.sd.y * 1.4) + i.sd.x * 90.), 5.);
-  let m = ss(.2, .0, abs(i.uv.y - (.35 + .45 * i.sd.y))) * (1. - i.uv.x * i.uv.x);
-  let lit = .35 + E.g * 1.2;
-  c += i.spc * i.pr.x * (.1 + tw) * m * lit * .6;
+  let R = reflect(-V, n);
+  // Fresnel: a little reflection head-on, the amber sky and a soft sun at a grazing face.
+  let fres = .02 + pow(1. - ndv, 4.) * .7;
+  let skyUp = sat(R.y * 1.4);
+  var skyCol = mix(vec3f(.03, .012, .006), vec3f(.8, .36, .06), skyUp);
+  skyCol += vec3f(.65, .28, .07) * pow(sat(dot(R, L)), 20.) * .22;
+  let life = i.spc * pow(sat(1. - abs(R.y)), 2.) * (.06 + .08 * i.pr.z);
+  let refl = (skyCol + life) * fres;
+  // Dark glass body, brighter where a face turns up. Glints move with the camera, glow barely breathes.
+  let pulse = .5 + .5 * sin(g.cam.w * .2 + i.sd.x * 28. + i.sd.y * 11.);
+  let trans = vec3f(.55, .26, .07) * pow(sat(dot(-n, L)), 1.6) * .06 * (.75 + .25 * pulse);
+  let am = amb(i.wp, n, vv.g, z);
+  let upL = sat(n.y * .85 + .05);
+  var c = i.col * (E * ndl * .16 + am * .16 + vec3f(.45, .2, .05) * upL * .12) + refl + trans;
+  c += vec3f(.35, .1, .2) * i.pr.x * pulse * .045;
+  c += vec3f(.85, .55, .22) * E * pow(sat(dot(n, H)), 36.) * .28;
+  let spark = step(.7, hs(i.sd.x * 13.7 + i.sd.y * 5.1));
+  c += vec3f(.95, .75, .4) * spark * pow(sat(dot(n, H)), 72.) * (.4 + .2 * pulse);
+  c += i.col * i.pr.w * pulse;
   return fin(fog(c, i.wp, z));
 }
 `;
