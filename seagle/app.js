@@ -7,8 +7,8 @@
   const PLAYER_Z = 0.92;
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
-  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave"]);
-  const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull", "spray"]);
+  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave", "spray"]);
+  const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull"]);
   const SNACK = new Set(["crab", "fries", "golden"]);
 
   const canvas = document.getElementById("c");
@@ -362,13 +362,13 @@
     if (roll < 0.07) { take("golden"); return; }
     if (roll < 0.16) { ents.push(ent(zAbs, -1, "wave")); return; }
     if (roll < 0.34) {
-      take(pick(["kite", "ball", "tower", "flag", "drone", "gull", "spray"]));
+      take(pick(["kite", "ball", "tower", "flag", "drone", "gull"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
     if (roll < 0.58) {
-      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel"]));
-      if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone", "spray"]));
+      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel", "spray"]));
+      if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
@@ -440,8 +440,8 @@
     return diving();
   }
   function waveX(z) {
-    const t = Math.max(0, Math.min(1, (11 - z) / 10));
-    return -1 + t * 2;
+    const t = Math.max(0, Math.min(1, (9 - z) / 7));
+    return -1.2 + t * 0.7;
   }
 
   function update(dt) {
@@ -496,8 +496,9 @@
         continue;
       }
       if (e.resolved || e.z > 1.45 || e.z < 0.62) continue;
-      const ex = e.kind === "wave" ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
-      const reach = e.kind === "wave" ? 0.58 : 0.46;
+      const water = e.kind === "wave" || e.kind === "spray";
+      const ex = water ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
+      const reach = water ? 0.58 : 0.46;
       if (Math.abs(ex - player.x) > reach) continue;
       if (!SNACK.has(e.kind) && hazardHits(e.kind)) {
         e.resolved = true;
@@ -509,13 +510,13 @@
           umbrella: "An umbrella was waiting on the sand.",
           head: "That was someone's head.",
           wave: "The wash splashed the dive.",
+          spray: "Dove into the spray.",
           kite: "A kite string crossed the glide.",
           ball: "A beach ball was in the air.",
           tower: "The lifeguard tower needs a climb.",
           flag: "A flagpole stood in the lane.",
           drone: "A drone hovered in the lane.",
           gull: "Another gull had that air.",
-          spray: "Wave spray reached the glide.",
         };
         finish(names[e.kind] || "The beach won.");
         return;
@@ -1647,24 +1648,23 @@
     ctx.fill();
   }
   function drawSpray(e) {
-    laneShadow(e.x, e.z);
-    const base = proj(e.x, CRUISE, e.z);
-    const sc = gullSpan() * flightScale(e.z);
-    ctx.fillStyle = "rgba(186, 224, 230, 0.8)";
-    for (let i = 0; i < 6; i++) {
-      const ang = time * 3 + i + e.zAbs;
-      ctx.globalAlpha = 0.32 + (i % 3) * 0.12;
+    const foot = proj(waveX(e.z), 0.02, e.z);
+    const sc = Math.max(14, unit(foot.s) * 1.35);
+    const pulse = 0.7 + 0.3 * Math.sin(time * 5.4 + e.zAbs);
+    ctx.save();
+    for (let i = 0; i < 8; i++) {
+      const phase = time * (2.1 + (i % 3) * 0.3) + i * 1.4 + e.zAbs;
+      const spread = (i - 3.5) * sc * 0.16 + Math.sin(phase) * sc * 0.06;
+      const lift = sc * (0.05 + (i % 3) * 0.045) * pulse;
+      const rx = sc * (0.18 + (i % 3) * 0.05) * pulse;
+      const ry = rx * (0.32 + 0.12 * Math.sin(phase));
+      ctx.globalAlpha = 0.16 + (i % 3) * 0.06;
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.9)" : "rgba(170, 220, 214, 0.75)";
       ctx.beginPath();
-      ctx.arc(
-        base.sx + Math.sin(ang) * sc * 0.16,
-        base.sy + Math.cos(ang) * sc * 0.08,
-        Math.max(3, sc * 0.055),
-        0,
-        Math.PI * 2
-      );
+      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
