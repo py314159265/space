@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Seagle</title>
+  <meta name="description" content="Fly the shoreline. Dive for chips, climb the kites. A phone game on space.example.com.">
+  <meta name="theme-color" content="#7eb6d8">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='18' rx='6' ry='7' fill='%23f7f4ee'/%3E%3Cpath d='M8 16 Q2 8 1 14 Q6 14 8 18Z' fill='%23d5dde6'/%3E%3Cpath d='M24 16 Q30 8 31 14 Q26 14 24 18Z' fill='%23d5dde6'/%3E%3Ccircle cx='16' cy='10' r='3.2' fill='%23f7f4ee'/%3E%3Cpath d='M16 6.2 L13.8 9.2 L18.2 9.2Z' fill='%23f0b429'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css?v=20261209i">
+</head>
+<body>
+  <canvas id="c" aria-label="Seagle. Swipe or use the arrow keys. Left and right change lanes, down dives, up climbs."></canvas>
+
+  <button type="button" class="mute" id="mute" aria-pressed="true">Sound off</button>
+  <canvas id="face" class="face" width="72" height="72" hidden aria-hidden="true"></canvas>
+
+  <div class="hud" id="hud" hidden>
+    <div>
+      <p class="hud-score" id="hud-score">0</p>
+      <p class="hud-sub" id="hud-sub">0 m</p>
+    </div>
+    <p class="hud-combo" id="hud-combo" hidden></p>
+  </div>
+
+  <section class="panel" id="start">
+    <a class="hub" href="/">← Space hub</a>
+    <p class="kicker">A shoreline run</p>
+    <h1>Seagle</h1>
+    <p class="lede">You fly the shoreline. Dive for the chips. Climb the kites.</p>
+    <ul class="help">
+      <li><b>Left / right</b> bank between lanes</li>
+      <li><b>Down</b> dives to snatch chips and crabs</li>
+      <li><b>Up</b> climbs over kites, towers, and spray</li>
+    </ul>
+    <button type="button" class="go" id="play">Fly</button>
+    <p class="best" id="best-start"></p>
+  </section>
+
+  <section class="panel over" id="over" hidden>
+    <a class="hub" href="/">← Space hub</a>
+    <p class="kicker">Run over</p>
+    <h1 id="over-title">Down</h1>
+    <p class="reason" id="over-reason"></p>
+    <p class="big" id="over-score">0</p>
+    <p class="detail" id="over-detail"></p>
+    <p class="best" id="over-best"></p>
+    <button type="button" class="go" id="retry">Retry</button>
+  </section>
+
+  <section class="panel pause" id="paused" hidden>
+    <p class="kicker">Holding</p>
+    <h1>Paused</h1>
+    <button type="button" class="go" id="resume">Resume</button>
+  </section>
+
+  <script>window.SG_VERSION = "20261209i";</script>
+  <script src="app.js?v=20261209i"></script>
+</body>
+</html>
