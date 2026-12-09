@@ -35,7 +35,10 @@
   const bits = [];
   const pops = [];
   const deco = Array.from({ length: 10 }, () => ({ kind: "deco", x: 0, z: 0, zAbs: 0, hue: 0 }));
-  const player = { lane: 0, x: 0, y: CRUISE, vy: 0, diveT: 0, climbT: 0, flap: 0, inv: 0, magnet: 0 };
+  const player = {
+    lane: 0, x: 0, y: CRUISE, vy: 0, diveT: 0, climbT: 0, flap: 0, inv: 0, magnet: 0,
+    loot: null, lootT: 0, crashT: 0,
+  };
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -161,6 +164,9 @@
     player.climbT = 0;
     player.inv = 0;
     player.magnet = 0;
+    player.loot = null;
+    player.lootT = 0;
+    player.crashT = 0;
     hold = false;
   }
 
@@ -204,6 +210,21 @@
     mode = "over";
     reason = why;
     shake = 0.28;
+    player.crashT = 0.05;
+    player.loot = null;
+    for (let i = 0; i < 12; i++) {
+      bits.push({
+        x: player.x + (Math.random() - 0.5) * 0.4,
+        y: Math.max(0.2, player.y),
+        z: 1,
+        vx: (Math.random() - 0.5) * 3,
+        vy: 0.6 + Math.random() * 1.4,
+        life: 0.8 + Math.random() * 0.4,
+        color: i % 2 ? "#f7f4ee" : "#9aa7b2",
+        feather: true,
+        spin: Math.random() * 6,
+      });
+    }
     const score = total();
     const best = readBest();
     const fresh = score > best;
@@ -284,7 +305,12 @@
     pickupScore += gain;
     if (kind === "crab") crabs += 1;
     else chips += 1;
-    pops.push({ text: combo > 1 ? `+${gain}` : `+${gain}`, life: 0.7, x: player.x, y: player.y + 1.1, z: 1.15 });
+    const shout = kind === "crab" ? "SKRAW!" : "MINE!";
+    pops.push({ text: combo > 1 ? `${shout} x${combo}` : shout, life: 0.9, x: player.x, y: player.y + 0.85, z: 1.05 });
+    if (kind === "crab" || kind === "fries" || kind === "golden") {
+      player.loot = kind === "crab" ? "crab" : "fries";
+      player.lootT = 1.35;
+    }
     if (kind === "golden") {
       player.magnet = 5.2;
       player.inv = 2.5;
@@ -320,6 +346,11 @@
   function update(dt) {
     time += dt;
     if (shake > 0) shake = Math.max(0, shake - dt);
+    if (mode === "over") player.crashT += dt;
+    if (player.lootT > 0) {
+      player.lootT -= dt;
+      if (player.lootT <= 0) player.loot = null;
+    }
     if (mode !== "play" || hold) {
       player.flap += dt * (diving() ? 15 : 8);
       if (mode === "menu") player.y = CRUISE + Math.sin(time * 2.2) * 0.08;
@@ -518,51 +549,189 @@
     ctx.fill();
   }
 
-  function drawBird(x, y, z) {
-    const feet = proj(x, 0, z);
-    const body = proj(x, y, z);
-    const sc = unit(body.s);
-    const lift = Math.min(1.35, 1.15 / (0.5 + y * 0.32));
-    ctx.fillStyle = "rgba(40, 28, 16, 0.32)";
-    ctx.beginPath();
-    ctx.ellipse(feet.sx, feet.sy, sc * 0.95 * lift, sc * 0.28 * lift, 0, 0, Math.PI * 2);
-    ctx.fill();
+  function drawGullShadow(sx, sy, sc, roll, flap) {
     ctx.save();
-    ctx.translate(body.sx, body.sy);
-    const roll = (player.lane - player.x) * 0.85;
-    const pitch = Math.max(-0.45, Math.min(0.35, -player.vy * 0.04));
-    ctx.rotate(roll + pitch);
-    const flap = Math.sin(player.flap);
-    const wing = (side) => {
-      const tipX = side * sc * 1.35;
-      const tipY = -sc * (0.2 + flap * 0.7);
-      ctx.fillStyle = flap > 0 ? "#f7f4ee" : "#d5dde6";
+    ctx.translate(sx, sy);
+    ctx.rotate(roll * 0.65);
+    ctx.fillStyle = "rgba(36, 26, 16, 0.3)";
+    const droop = flap * sc * 0.16;
+    ctx.beginPath();
+    ctx.ellipse(-sc * 0.62, droop, sc * 0.55, sc * 0.16, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(sc * 0.62, droop, sc * 0.55, sc * 0.16, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, sc * 0.04, sc * 0.32, sc * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(sc * 0.04, -sc * 0.24, sc * 0.14, sc * 0.12, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(sc * 0.02, -sc * 0.34);
+    ctx.lineTo(sc * 0.1, -sc * 0.5);
+    ctx.lineTo(-sc * 0.06, -sc * 0.34);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function gullEye(cx, cy, r, wide, dead) {
+    ctx.fillStyle = "#fffef8";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#243044";
+    ctx.lineWidth = Math.max(1.4, r * 0.14);
+    ctx.stroke();
+    if (dead) {
       ctx.beginPath();
-      ctx.moveTo(side * sc * 0.16, -sc * 0.02);
-      ctx.quadraticCurveTo(side * sc * 0.8, tipY - sc * 0.08, tipX, tipY);
-      ctx.quadraticCurveTo(side * sc * 0.85, tipY + sc * 0.4, side * sc * 0.18, sc * 0.16);
+      ctx.moveTo(cx - r * 0.45, cy - r * 0.45);
+      ctx.lineTo(cx + r * 0.45, cy + r * 0.45);
+      ctx.moveTo(cx + r * 0.45, cy - r * 0.45);
+      ctx.lineTo(cx - r * 0.45, cy + r * 0.45);
+      ctx.stroke();
+      return;
+    }
+    const jx = Math.sin(time * 10.5 + cx) * r * 0.32;
+    const jy = Math.cos(time * 8.2) * r * 0.26;
+    ctx.fillStyle = "#1b1b1b";
+    ctx.beginPath();
+    ctx.arc(cx + jx, cy + jy, r * (wide ? 0.38 : 0.46), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(cx + jx - r * 0.16, cy + jy - r * 0.16, r * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function gullBeak(sc, open) {
+    ctx.fillStyle = "#f2b434";
+    ctx.beginPath();
+    ctx.moveTo(0, -sc * (open ? 1.15 : 0.98));
+    ctx.quadraticCurveTo(sc * 0.34, -sc * 0.62, sc * 0.1, -sc * 0.28);
+    ctx.lineTo(-sc * 0.1, -sc * 0.28);
+    ctx.quadraticCurveTo(-sc * 0.34, -sc * 0.62, 0, -sc * (open ? 1.15 : 0.98));
+    ctx.fill();
+    ctx.strokeStyle = "#d08920";
+    ctx.lineWidth = Math.max(1, sc * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(-sc * 0.16, -sc * 0.55);
+    ctx.quadraticCurveTo(0, -sc * 0.48, sc * 0.16, -sc * 0.55);
+    ctx.stroke();
+    ctx.fillStyle = "#e23b32";
+    ctx.beginPath();
+    ctx.arc(sc * 0.02, -sc * 0.7, sc * 0.075, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function gullSnack(sc) {
+    if (!player.loot || player.lootT <= 0 || mode === "over") return;
+    if (player.loot === "crab") {
+      ctx.fillStyle = "#e24b3a";
+      ctx.beginPath();
+      ctx.ellipse(sc * 0.02, -sc * 1.15, sc * 0.16, sc * 0.1, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#b4332c";
+      ctx.lineWidth = Math.max(1.2, sc * 0.04);
+      ctx.beginPath();
+      ctx.moveTo(-sc * 0.08, -sc * 0.95);
+      ctx.lineTo(-sc * 0.16, -sc * 0.78);
+      ctx.moveTo(sc * 0.1, -sc * 0.95);
+      ctx.lineTo(sc * 0.2, -sc * 0.8);
+      ctx.stroke();
+      return;
+    }
+    ctx.fillStyle = "#f6d34d";
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(sc * (-0.08 + i * 0.07), -sc * 1.22, sc * 0.045, sc * 0.28);
+    }
+  }
+
+  function drawBird(x, y, z) {
+    const sand = proj(x, 0, z);
+    const bodyP = proj(x, y, z);
+    const sc = unit(bodyP.s) * 1.22;
+    const flap = Math.sin(player.flap);
+    const roll = (player.lane - player.x) * 0.95;
+    const crashed = mode === "over";
+    const plunging = !crashed && player.y < 0.7 && (mode === "play" || hold);
+    const smug = !crashed && player.loot && player.lootT > 0;
+    const lift = Math.min(1.35, 1.15 / (0.5 + y * 0.32));
+    drawGullShadow(sand.sx, sand.sy, sc * lift, roll, flap);
+    ctx.save();
+    ctx.translate(bodyP.sx, bodyP.sy);
+    const pitch = crashed ? 0 : plunging ? 2.15 : Math.max(-0.28, Math.min(0.22, -player.vy * 0.045));
+    ctx.rotate(roll + pitch + (crashed ? player.crashT * 6.5 : 0));
+    const stretch = crashed ? 1 : 1 + Math.max(-0.12, flap) * (plunging ? 0.04 : 0.14);
+    ctx.scale(plunging ? 0.86 : 1 / stretch, plunging ? 1.18 : stretch);
+    const wing = (side) => {
+      const tuck = plunging ? 0.42 : 1;
+      const tipX = side * sc * (0.55 + 0.75 * tuck);
+      const tipY = sc * (plunging ? 0.22 : flap * 0.95);
+      ctx.fillStyle = "#b7c3cd";
+      ctx.beginPath();
+      ctx.moveTo(side * sc * 0.2, sc * 0.02);
+      ctx.quadraticCurveTo(side * sc * 0.85 * tuck, tipY - sc * 0.42, tipX, tipY);
+      ctx.quadraticCurveTo(side * sc * 0.7 * tuck, tipY + sc * 0.38, side * sc * 0.18, sc * 0.2);
+      ctx.fill();
+      ctx.fillStyle = "#1c2430";
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - side * sc * 0.22, tipY + sc * 0.16);
+      ctx.lineTo(tipX - side * sc * 0.05, tipY + sc * 0.28);
       ctx.fill();
     };
     wing(-1);
     wing(1);
     ctx.fillStyle = player.inv > 0 && Math.sin(time * 24) > 0 ? "#ffe08a" : "#f7f4ee";
     ctx.beginPath();
-    ctx.moveTo(0, sc * 0.05);
-    ctx.lineTo(-sc * 0.18, sc * 0.4);
-    ctx.lineTo(sc * 0.18, sc * 0.4);
+    ctx.moveTo(0, sc * 0.12);
+    ctx.quadraticCurveTo(-sc * 0.22, sc * 0.42, -sc * 0.08, sc * 0.5);
+    ctx.quadraticCurveTo(0, sc * 0.36, sc * 0.08, sc * 0.5);
+    ctx.quadraticCurveTo(sc * 0.22, sc * 0.42, 0, sc * 0.12);
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(0, 0, sc * 0.28, sc * 0.32, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, sc * 0.02, sc * (plunging ? 0.34 : 0.4), sc * (plunging ? 0.46 : 0.38), 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = "#e7edf2";
     ctx.beginPath();
-    ctx.ellipse(0, -sc * 0.38, sc * 0.16, sc * 0.17, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, sc * 0.1, sc * 0.22, sc * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#f0b429";
+    ctx.save();
+    ctx.translate(sc * 0.05, -sc * 0.34);
+    ctx.rotate(-0.28 + Math.sin(time * 1.8) * 0.07);
+    ctx.fillStyle = "#f7f4ee";
     ctx.beginPath();
-    ctx.moveTo(0, -sc * 0.58);
-    ctx.lineTo(-sc * 0.07, -sc * 0.42);
-    ctx.lineTo(sc * 0.07, -sc * 0.42);
+    ctx.arc(0, 0, sc * 0.24, 0, Math.PI * 2);
     ctx.fill();
+    const wide = plunging || (mode === "menu" && Math.sin(time * 1.4) > 0.9);
+    gullEye(-sc * 0.1, -sc * 0.02, sc * (wide ? 0.11 : 0.09), wide, crashed);
+    gullEye(sc * 0.1, -sc * 0.04, sc * (wide ? 0.1 : 0.08), wide, crashed);
+    if (smug && !plunging) {
+      ctx.strokeStyle = "#243044";
+      ctx.lineWidth = Math.max(1.4, sc * 0.035);
+      ctx.beginPath();
+      ctx.arc(0, sc * 0.08, sc * 0.08, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    }
+    gullBeak(sc, wide && !crashed);
+    gullSnack(sc);
+    ctx.restore();
+    if (!plunging) {
+      const swing = flap * sc * 0.12;
+      ctx.strokeStyle = "#f08a24";
+      ctx.lineWidth = Math.max(2, sc * 0.055);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-sc * 0.12, sc * 0.28);
+      ctx.quadraticCurveTo(-sc * 0.2, sc * 0.48, -sc * 0.1, sc * 0.62 + swing);
+      ctx.moveTo(sc * 0.1, sc * 0.28);
+      ctx.quadraticCurveTo(sc * 0.22, sc * 0.5, sc * 0.14, sc * 0.64 - swing);
+      ctx.stroke();
+      ctx.fillStyle = "#f08a24";
+      ctx.beginPath();
+      ctx.ellipse(-sc * 0.1, sc * 0.66 + swing, sc * 0.1, sc * 0.045, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(sc * 0.14, sc * 0.68 - swing, sc * 0.1, sc * 0.045, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -955,24 +1124,38 @@
     list.sort((a, b) => b.z - a.z);
     for (const item of list) {
       if (item.kind === "bird") {
-        drawBird(player.x, mode === "over" ? 0.35 : player.y, 0.92);
+        const birdY = mode === "over" ? Math.max(0.15, 1.15 - player.crashT * 1.1) : player.y;
+        drawBird(player.x, birdY, 0.92);
       } else drawEntity(item);
     }
     for (const b of bits) {
       const p = proj(b.x, Math.max(0, b.y), b.z);
+      ctx.save();
       ctx.globalAlpha = Math.max(0, b.life);
+      ctx.translate(p.sx, p.sy);
+      ctx.rotate((b.spin || 0) + time * 4);
       ctx.fillStyle = b.color;
-      ctx.fillRect(p.sx, p.sy, 4, 4);
-      ctx.globalAlpha = 1;
+      if (b.feather) {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else ctx.fillRect(-2, -2, 4, 4);
+      ctx.restore();
     }
-    ctx.font = "700 16px Georgia, serif";
     ctx.textAlign = "center";
     for (const pop of pops) {
       const p = proj(pop.x, pop.y, pop.z);
       ctx.globalAlpha = Math.max(0, pop.life);
+      ctx.font = pop.text.includes("!") ? "800 22px Georgia, serif" : "700 16px Georgia, serif";
       ctx.fillStyle = "#e25b3a";
       ctx.fillText(pop.text, p.sx, p.sy);
       ctx.globalAlpha = 1;
+    }
+    if (mode === "menu" && Math.sin(time * 1.35) > 0.93) {
+      const squawk = proj(player.x + 0.35, player.y + 0.35, 0.92);
+      ctx.font = "800 18px Georgia, serif";
+      ctx.fillStyle = "#e25b3a";
+      ctx.fillText("skraw", squawk.sx, squawk.sy);
     }
     if (player.magnet > 0 && mode === "play") {
       ctx.fillStyle = "rgba(240, 180, 41, 0.18)";
@@ -1090,6 +1273,15 @@
         }
         for (const item of list) ents.push({ ...item, resolved: false, hue: item.hue || 1, zAbs: distance + item.z });
         if (stats && stats.y != null) player.y = stats.y;
+        if (stats && stats.x != null) player.x = stats.x;
+        if (stats && stats.lane != null) player.lane = stats.lane;
+        if (stats && stats.loot) {
+          player.loot = stats.loot;
+          player.lootT = 1.2;
+        }
+        if (stats && stats.shout) {
+          pops.push({ text: stats.shout, life: 1, x: player.x, y: (stats.y || CRUISE) + 0.7, z: 1 });
+        }
         hold = true;
         mode = "play";
         show("hud");
