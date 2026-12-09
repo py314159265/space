@@ -48,16 +48,23 @@
       max-width: 52rem;
       margin: 0 auto;
     }
+    .menus {
+      margin-top: 2.2rem;
+      width: 100%;
+    }
     .menu {
       display: grid;
       grid-template-columns: 1fr;
       gap: 0.85rem;
-      margin-top: 2.2rem;
       width: 100%;
+    }
+    .menu + .menu {
+      margin-top: 1.15rem;
+      padding-top: 1.15rem;
+      border-top: 1px solid var(--line);
     }
     @media (min-width: 760px) {
       .menu { grid-template-columns: 1fr 1fr; }
-      .menu a[href="/titan/"] { grid-column: 1; }
     }
     .sigil { width: 52px; height: 52px; overflow: visible; }
     .sigil ellipse { fill: none; stroke: var(--gold); stroke-width: 1.1; opacity: 0.75; }
@@ -139,42 +146,48 @@
     <p class="kicker">A quiet corner of the sky</p>
     <h1>space.seagle.xyz</h1>
     <p class="lede">Windows on the sky. More can be added as they are finished.</p>
-    <nav class="menu" aria-label="Sites">
-      <a class="entry" href="/probes/">
-        <span class="entry-kicker">Atlas</span>
-        <span class="entry-title">Explorers of the Solar System</span>
-        <span class="entry-note">Planets and spacecraft, drawn in three dimensions.</span>
-      </a>
-      <a class="entry" href="/sky/">
-        <span class="entry-kicker">Planetarium</span>
-        <span class="entry-title">Nightglass</span>
-        <span class="entry-note">Point a phone at the sky and the view follows.</span>
-      </a>
-      <a class="entry" href="/coffee/">
-        <span class="entry-kicker">Game</span>
-        <span class="entry-title">Brewnian Motion</span>
-        <span class="entry-note">Walk with a full cup and try not to spill.</span>
-      </a>
-      <a class="entry" href="/battleship/">
-        <span class="entry-kicker">Game</span>
-        <span class="entry-title">Battleship</span>
-        <span class="entry-note">Two seats, one passcode, a quiet table.</span>
-      </a>
-      <a class="entry" href="https://launch.seagle.xyz/">
-        <span class="entry-kicker">Log</span>
-        <span class="entry-title">Launch tracker</span>
-        <span class="entry-note">Upcoming flights, on a separate site.</span>
-      </a>
-      <a class="entry" href="/titan/">
-        <span class="entry-kicker">Sea</span>
-        <span class="entry-title">Kraken Mare</span>
-        <span class="entry-note">Swim Titan's methane sea, adapted from Abyssal Garden.</span>
-      </a>
-      <a class="entry" href="/seagle/">
-        <span class="entry-kicker">Game</span>
-        <span class="entry-title">Seagle</span>
-        <span class="entry-note">Fly the shoreline. Dive for chips, climb the kites.</span>
-      </a>
+    <nav class="menus" aria-label="Sites">
+      <div class="menu">
+        <a class="entry" href="https://launch.seagle.xyz/">
+          <span class="entry-kicker">Log</span>
+          <span class="entry-title">Launch tracker</span>
+          <span class="entry-note">Upcoming flights, on a separate site.</span>
+        </a>
+        <a class="entry" href="/sky/">
+          <span class="entry-kicker">Planetarium</span>
+          <span class="entry-title">Nightglass</span>
+          <span class="entry-note">Point a phone at the sky and the view follows.</span>
+        </a>
+        <a class="entry" href="/probes/">
+          <span class="entry-kicker">Atlas</span>
+          <span class="entry-title">Explorers of the Solar System</span>
+          <span class="entry-note">Planets and spacecraft, drawn in three dimensions.</span>
+        </a>
+      </div>
+      <div class="menu">
+        <a class="entry" href="/battleship/">
+          <span class="entry-kicker">Game</span>
+          <span class="entry-title">Battleship</span>
+          <span class="entry-note">Two seats, one passcode, a quiet table.</span>
+        </a>
+        <a class="entry" href="/coffee/">
+          <span class="entry-kicker">Game</span>
+          <span class="entry-title">Brewnian Motion</span>
+          <span class="entry-note">Walk with a full cup and try not to spill.</span>
+        </a>
+        <a class="entry" href="/seagle/">
+          <span class="entry-kicker">Game</span>
+          <span class="entry-title">Seagle</span>
+          <span class="entry-note">Fly the shoreline. Dive for chips, climb the kites.</span>
+        </a>
+      </div>
+      <div class="menu">
+        <a class="entry" href="/titan/">
+          <span class="entry-kicker">Sea</span>
+          <span class="entry-title">Kraken Mare</span>
+          <span class="entry-note">Swim Titan's methane sea, adapted from Abyssal Garden.</span>
+        </a>
+      </div>
     </nav>
   </main>
 </body>
