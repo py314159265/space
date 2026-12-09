@@ -960,16 +960,17 @@
     const bodyP = proj(x, y, z);
     const divingSprite = img === art["gull-dive"];
     const closeness = divingSprite ? Math.max(0, Math.min(1, (CRUISE - y) / (CRUISE - 0.16))) : 0;
+    const climb = !divingSprite && y > CRUISE ? Math.max(0, Math.min(1, (y - CRUISE) / (2.35 - CRUISE))) : 0;
     const span = Math.min(w * 0.74, h * 0.42);
     const up = art["gull-up"];
     let dw;
     let dh;
     if (divingSprite && up && up.naturalWidth) {
       const upHeight = span * (up.naturalHeight / up.naturalWidth);
-      dh = upHeight * (1 + closeness * 0.12);
+      dh = upHeight * (1 - closeness * 0.28);
       dw = dh * (img.naturalWidth / img.naturalHeight);
     } else {
-      dw = span;
+      dw = span * (1 + climb * 0.1);
       dh = dw * (img.naturalHeight / img.naturalWidth);
     }
     const lift = Math.min(1.2, 1.05 / (0.55 + y * 0.38));
@@ -982,15 +983,17 @@
     ctx.ellipse(0, 0, dw * 0.34 * lift, Math.min(dh, dw * 0.28) * 0.22 * lift, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    const placeX = bodyP.sx + (sand.sx - bodyP.sx) * closeness;
+    const placeY = bodyP.sy + (sand.sy - bodyP.sy) * closeness * 0.82;
     ctx.save();
-    ctx.translate(bodyP.sx, bodyP.sy);
+    ctx.translate(placeX, placeY);
     if (mode === "over") ctx.rotate(player.crashT * 4);
-    let drawTop = -dh * 0.48;
+    let top = -dh * 0.48;
     if (divingSprite) {
-      const bottom = h - bodyP.sy - 10;
-      if (drawTop + dh > bottom) drawTop = bottom - dh;
+      const overflow = placeY + top + dh - (h - 8);
+      if (overflow > 0) top -= overflow;
     }
-    ctx.drawImage(img, -dw / 2, drawTop, dw, dh);
+    ctx.drawImage(img, -dw / 2, top, dw, dh);
     ctx.restore();
     return true;
   }
