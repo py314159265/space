@@ -4,6 +4,7 @@
   const SOUND_KEY = "seagle-sound";
   const FOCAL = 2.35;
   const CRUISE = 1.55;
+  const PLAYER_Z = 0.92;
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
   const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave"]);
@@ -1098,7 +1099,7 @@
     const divingSprite = img === art["gull-dive"];
     const closeness = divingSprite ? Math.max(0, Math.min(1, (CRUISE - y) / (CRUISE - 0.16))) : 0;
     const climb = !divingSprite && y > CRUISE ? Math.max(0, Math.min(1, (y - CRUISE) / (2.35 - CRUISE))) : 0;
-    const span = Math.min(w * 0.74, h * 0.42);
+    const span = gullSpan();
     const up = art["gull-up"];
     let dw;
     let dh;
@@ -1531,9 +1532,51 @@
     ctx.arc(p.sx, p.sy, sc * 0.28, Math.PI + 0.3, Math.PI * 2 - 0.3);
     ctx.stroke();
   }
+  function gullSpan() {
+    return Math.min(w * 0.74, h * 0.42) * 0.78;
+  }
+  function flightScale(z) {
+    const here = FOCAL / (FOCAL + Math.max(0.12, z));
+    const play = FOCAL / (FOCAL + PLAYER_Z);
+    return here / play;
+  }
+  function laneShadow(x, z) {
+    const foot = proj(x, 0, z);
+    const rx = Math.max(6, gullSpan() * 0.34 * flightScale(z));
+    ctx.fillStyle = "rgba(40, 28, 16, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(foot.sx, foot.sy, rx, Math.max(2.5, rx * 0.28), 0, 0, Math.PI * 2);
+    ctx.fill();
+    return foot;
+  }
+  function drawAirPhoto(e, name, rel, bobY, spin, bobX) {
+    if (!ready(name)) return false;
+    const img = art[name];
+    const flight = proj(e.x + (bobX || 0), CRUISE + (bobY || 0), e.z);
+    const dw = gullSpan() * flightScale(e.z) * rel;
+    const dh = dw * (img.naturalHeight / img.naturalWidth);
+    laneShadow(e.x, e.z);
+    ctx.save();
+    ctx.translate(flight.sx, flight.sy);
+    if (spin) ctx.rotate(spin);
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    return true;
+  }
+  function drawRootedAir(e, name) {
+    if (!ready(name)) return false;
+    const img = art[name];
+    const foot = proj(e.x, 0, e.z);
+    const flight = proj(e.x, CRUISE, e.z);
+    const dh = Math.max(18, foot.sy - flight.sy);
+    const dw = dh * (img.naturalWidth / img.naturalHeight);
+    laneShadow(e.x, e.z);
+    ctx.drawImage(img, foot.sx - dw / 2, flight.sy, dw, dh);
+    return true;
+  }
   function drawFlag(e) {
     const foot = proj(e.x, 0, e.z);
-    const top = proj(e.x, 1.9, e.z);
+    const top = proj(e.x, CRUISE, e.z);
     const sc = unit(top.s);
     ctx.strokeStyle = "#8d6a45";
     ctx.lineWidth = Math.max(2, sc * 0.08);
@@ -1549,8 +1592,9 @@
     ctx.fill();
   }
   function drawDrone(e) {
-    const p = proj(e.x, 1.65, e.z);
-    const sc = unit(p.s);
+    const p = proj(e.x, CRUISE + Math.sin(time * 2 + e.zAbs) * 0.05, e.z);
+    const sc = gullSpan() * flightScale(e.z) * 0.62;
+    laneShadow(e.x, e.z);
     ctx.strokeStyle = "#4a5560";
     ctx.lineWidth = Math.max(1.5, sc * 0.04);
     ctx.beginPath();
@@ -1603,14 +1647,24 @@
     ctx.fill();
   }
   function drawSpray(e) {
-    ctx.fillStyle = "rgba(140, 210, 230, 0.9)";
+    laneShadow(e.x, e.z);
+    const base = proj(e.x, CRUISE, e.z);
+    const sc = gullSpan() * flightScale(e.z);
+    ctx.fillStyle = "rgba(186, 224, 230, 0.8)";
     for (let i = 0; i < 6; i++) {
-      const p = proj(e.x + Math.sin(i + e.zAbs) * 0.1, 0.85 + i * 0.2, e.z);
-      const sc = unit(p.s);
+      const ang = time * 3 + i + e.zAbs;
+      ctx.globalAlpha = 0.32 + (i % 3) * 0.12;
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy, Math.max(2, sc * 0.12), 0, Math.PI * 2);
+      ctx.arc(
+        base.sx + Math.sin(ang) * sc * 0.16,
+        base.sy + Math.cos(ang) * sc * 0.08,
+        Math.max(3, sc * 0.055),
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
   }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
@@ -1646,22 +1700,22 @@
     if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.62, shadow: true, bobX: crabBob })) return;
     if (e.kind === "fries" && drawCutout(e, "person-fries", { h: 1.45, shadow: true })) return;
     if (e.kind === "kite") {
-      const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.1;
-      const p = proj(e.x, 1.55 + bobY, e.z);
-      const foot = proj(e.x + 0.05, 0, e.z);
-      ctx.strokeStyle = "rgba(62, 48, 36, 0.7)";
+      const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.06;
+      const flight = proj(e.x, CRUISE + bobY, e.z);
+      const foot = proj(e.x, 0, e.z);
+      ctx.strokeStyle = "rgba(62, 48, 36, 0.45)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(foot.sx, foot.sy);
-      ctx.quadraticCurveTo((foot.sx + p.sx) * 0.5 + Math.sin(time * 1.4 + e.zAbs) * 10, (foot.sy + p.sy) * 0.5, p.sx, p.sy);
+      ctx.quadraticCurveTo((foot.sx + flight.sx) * 0.5 + Math.sin(time * 1.4 + e.zAbs) * 8, (foot.sy + flight.sy) * 0.5, flight.sx, flight.sy);
       ctx.stroke();
-      if (drawCutout(e, "kite", { h: 1.75, air: 1.55, bobY, spin: Math.sin(time * 0.7 + e.zAbs) * 0.05 })) return;
+      if (drawAirPhoto(e, "kite", 0.82, bobY, Math.sin(time * 0.7 + e.zAbs) * 0.04)) return;
     }
-    if ((e.kind === "ball" || e.kind === "frisbee") && drawCutout(e, "beach-ball", { h: 0.7, air: 1.55, spin: time * 0.6 + e.zAbs })) return;
-    if (e.kind === "flag" && drawCutout(e, "flag", { h: 1.5, shadow: true })) return;
+    if ((e.kind === "ball" || e.kind === "frisbee") && drawAirPhoto(e, "beach-ball", 0.58, Math.sin(time * 2 + e.zAbs) * 0.05, time * 0.6 + e.zAbs)) return;
+    if (e.kind === "flag" && drawRootedAir(e, "flag")) return;
     if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true })) return;
-    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: 1.85, shadow: true })) return;
-    if (e.kind === "gull" && drawCutout(e, "gull-other", { h: 0.7, air: 1.5, bobX: Math.sin(time * 0.8 + e.zAbs) * 0.08, bobY: Math.sin(time * 1.5 + e.zAbs) * 0.08 })) return;
+    if (e.kind === "tower" && drawRootedAir(e, "lifeguard-tower")) return;
+    if (e.kind === "gull" && drawAirPhoto(e, "gull-other", 1, Math.sin(time * 1.5 + e.zAbs) * 0.06, 0, Math.sin(time * 0.8 + e.zAbs) * 0.06)) return;
     if (e.kind === "crab") drawCrab(e);
     else if (e.kind === "fries" || e.kind === "head" || e.kind === "squirt") drawPerson(e);
     else if (e.kind === "golden") drawGolden(e);
@@ -1700,7 +1754,7 @@
     fillDeco();
     const list = deco.filter((d) => d.z > 0.4 && d.z < 24);
     for (const e of ents) if (e.z > -0.2) list.push(e);
-    list.push({ kind: "bird", z: 0.92, x: player.x });
+    list.push({ kind: "bird", z: PLAYER_Z, x: player.x });
     list.sort((a, b) => b.z - a.z);
     for (const item of list) {
       if (item.kind === "bird") {
