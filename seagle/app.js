@@ -672,9 +672,12 @@
     oc.globalAlpha = 0.28;
     oc.fillStyle = "rgb(28, 96, 94)";
     oc.fillRect(0, 0, 512, 512);
-    oc.globalAlpha = 0.18;
-    oc.fillStyle = "rgb(186, 214, 196)";
-    oc.fillRect(0, 0, 512, 180);
+    const shoreLight = oc.createLinearGradient(0, 0, 0, 512);
+    shoreLight.addColorStop(0, "rgba(186, 214, 196, 0.2)");
+    shoreLight.addColorStop(0.55, "rgba(186, 214, 196, 0.06)");
+    shoreLight.addColorStop(1, "rgba(186, 214, 196, 0)");
+    oc.fillStyle = shoreLight;
+    oc.fillRect(0, 0, 512, 512);
     oc.globalAlpha = 1;
 
     shallowRamp = document.createElement("canvas");
@@ -714,6 +717,19 @@
     const zAbs = distance + z;
     return shoreAt(z) + 1.05 + Math.sin(zAbs * 0.92 + 2.1) * 0.26 + Math.sin(zAbs * 2.6) * 0.09;
   }
+  function fillShoreFade(x0, x1, y, hh, alpha, color) {
+    if (!(x1 > x0 + 1) || alpha < 0.01) return;
+    const fade = Math.min(46, Math.max(14, (x1 - x0) * 0.24));
+    const body = x1 - fade;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    if (body > x0) ctx.fillRect(x0, y, body - x0, hh);
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 0.5) / 5;
+      ctx.globalAlpha = alpha * (1 - t) * (1 - t);
+      ctx.fillRect(body + fade * i / 5, y, fade / 5 + 1, hh);
+    }
+  }
   function drawPhotoGround() {
     if (!ready("tex-sand") || !ready("tex-wetsand") || !ready("tex-ocean")) return false;
     buildShoreEdges();
@@ -723,7 +739,7 @@
     const drop = h * 0.86;
     const step = 2;
     const spread = Math.min(w * 0.48, h * 0.52);
-    for (let y = horizonY; y < h; y += step) {
+    for (let y = Math.ceil(horizonY); y < h; y += step) {
       const u = (y + step * 0.5 - horizonY) / drop;
       if (u < 0.04) continue;
       const z = FOCAL * (1 / u - 1);
@@ -746,17 +762,32 @@
       const seaImg = oceanTint || ocean;
       if (xRight > xSand0 && sandFade > 0.02) {
         ctx.globalAlpha = sandFade;
-        ctx.drawImage(sand, 0, srcY, 512, 4, Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step + 1);
+        ctx.drawImage(sand, 0, srcY, 512, 4, Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step);
         ctx.globalAlpha = sandFade * (1 - sandFade);
         ctx.fillStyle = horizonSand;
-        ctx.fillRect(Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step + 1);
+        ctx.fillRect(Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step);
       }
       if (xOff > 1 && seaFade > 0.015) {
+        const fade = Math.min(42, Math.max(12, xOff * 0.2));
+        const body = Math.max(0, xOff - fade);
         ctx.globalAlpha = seaFade;
-        ctx.drawImage(seaImg, 0, srcY, 512, 4, 0, y, xOff, step + 1);
-        ctx.globalAlpha = seaFade * (1 - seaFade) * 0.95;
-        ctx.fillStyle = horizonSea;
-        ctx.fillRect(0, y, xOff, step + 1);
+        if (body > 1) ctx.drawImage(seaImg, 0, srcY, 512 * body / xOff, 4, 0, y, body, step);
+        for (let i = 0; i < 5; i++) {
+          const t0 = i / 5;
+          ctx.globalAlpha = seaFade * (1 - t0) * (1 - t0);
+          ctx.drawImage(
+            seaImg,
+            512 * (body + fade * t0) / xOff,
+            srcY,
+            512 * fade / xOff / 5,
+            4,
+            body + fade * t0,
+            y,
+            fade / 5 + 1,
+            step
+          );
+        }
+        fillShoreFade(0, xOff, y, step, seaFade * (1 - seaFade) * 0.95, horizonSea);
         const gap = 0.62;
         const scroll = (distance * 0.28) % gap;
         for (let k = 0; k < 4; k++) {
@@ -766,14 +797,15 @@
           if (x1 < 2 || x0 > xOff) continue;
           ctx.globalAlpha = seaFade * 0.2;
           ctx.fillStyle = "rgb(198, 222, 210)";
-          ctx.fillRect(Math.max(0, x0), y, Math.min(xOff, x1) - Math.max(0, x0), step + 1);
+          ctx.fillRect(Math.max(0, x0), y, Math.min(xOff, x1) - Math.max(0, x0), step);
         }
         if (shallowRamp && xOff > 4) {
           ctx.globalAlpha = seaFade * 0.85;
-          ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step + 1);
+          ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step);
         }
-        if (z > 2.2) {
-          const contrast = seaFade * (0.22 + 0.78 * Math.min(1, (y - horizonY) / (h * 0.16)));
+        const swell = smooth01((z - 0.85) / 3.1);
+        if (swell > 0.03) {
+          const contrast = seaFade * swell * (0.22 + 0.78 * Math.min(1, (y - horizonY) / (h * 0.22)));
           const flap = Math.sin(time * 1.5 + z * 0.33);
           const crest = 0.5 + 0.5 * Math.sin(z * 0.48 - time * (0.42 + far * 0.85) + flap);
           let alpha = 0;
@@ -783,22 +815,18 @@
             alpha = (0.32 - crest) * 1.7 * contrast * 0.85;
             tint = "rgb(12, 62, 68)";
           }
-          if (alpha > 0.03) {
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = tint;
-            ctx.fillRect(0, y, xOff, step + 1);
-          }
+          if (alpha > 0.02) fillShoreFade(0, xOff, y, step, alpha, tint);
         }
       }
       if (shoreEdge && xFeather1 > xSand0) {
         ctx.globalAlpha = Math.min(1, seaFade + 0.15);
         const edgeY = Math.min(80, (srcY * 0.15) | 0);
-        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, Math.max(0, xSand0), y, xFeather1 - Math.max(0, xSand0), step + 1);
+        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, Math.max(0, xSand0), y, xFeather1 - Math.max(0, xSand0), step);
       }
       if (sandEdge && xWet1 > xWet0 && sandFade > 0.02) {
         ctx.globalAlpha = sandFade * 0.8;
         const edgeY = Math.min(80, (srcY * 0.15) | 0);
-        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xWet0, y, xWet1 - xWet0, step + 1);
+        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xWet0, y, xWet1 - xWet0, step);
       }
     }
     ctx.globalAlpha = 1;
@@ -1533,12 +1561,15 @@
   function drawRootedAir(e, name) {
     if (!ready(name)) return false;
     const img = art[name];
+    const box = spriteMetrics(img);
     const foot = proj(e.x, 0, e.z);
     const flight = proj(e.x, CRUISE, e.z);
-    const dh = Math.max(18, foot.sy - flight.sy);
-    const dw = dh * (img.naturalWidth / img.naturalHeight);
-    laneShadow(e.x, e.z);
-    ctx.drawImage(img, foot.sx - dw / 2, flight.sy, dw, dh);
+    const contentH = Math.max(1, box.bottom - box.top + 1);
+    const dhVis = Math.max(18, foot.sy - flight.sy);
+    const scale = dhVis / contentH;
+    const baseW = Math.max(6, (box.baseRight - box.baseLeft + 1) * scale);
+    groundShadow(foot.sx, foot.sy, baseW, 0.3);
+    ctx.drawImage(img, foot.sx - box.cx * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
   function drawFlag(e) {
@@ -1613,6 +1644,73 @@
     ctx.lineTo(p.sx + sc * 0.06, p.sy - sc * 0.12);
     ctx.fill();
   }
+  const spriteBox = new WeakMap();
+  function spriteMetrics(img) {
+    const cached = spriteBox.get(img);
+    if (cached) return cached;
+    const w0 = img.naturalWidth;
+    const h0 = img.naturalHeight;
+    const c = document.createElement("canvas");
+    c.width = w0;
+    c.height = h0;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, w0, h0).data;
+    let top = h0;
+    let bottom = -1;
+    let left = w0;
+    let right = -1;
+    for (let y = 0; y < h0; y++) {
+      for (let x = 0; x < w0; x++) {
+        if (data[(y * w0 + x) * 4 + 3] > 48) {
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+          if (x < left) left = x;
+          if (x > right) right = x;
+        }
+      }
+    }
+    if (bottom < 0) {
+      top = 0;
+      bottom = h0 - 1;
+      left = 0;
+      right = w0 - 1;
+    }
+    const band = Math.max(2, Math.round((bottom - top) * 0.07));
+    let baseLeft = w0;
+    let baseRight = -1;
+    for (let y = Math.max(top, bottom - band); y <= bottom; y++) {
+      for (let x = 0; x < w0; x++) {
+        if (data[(y * w0 + x) * 4 + 3] > 48) {
+          if (x < baseLeft) baseLeft = x;
+          if (x > baseRight) baseRight = x;
+        }
+      }
+    }
+    if (baseRight < 0) {
+      baseLeft = left;
+      baseRight = right;
+    }
+    const box = {
+      w: w0,
+      h: h0,
+      top,
+      bottom,
+      cx: (baseLeft + baseRight) / 2,
+      baseLeft,
+      baseRight,
+    };
+    spriteBox.set(img, box);
+    return box;
+  }
+  function groundShadow(sx, sy, baseW, alpha) {
+    const ox = Math.max(2, baseW * 0.14);
+    const oy = Math.max(1.5, baseW * 0.07);
+    ctx.fillStyle = `rgba(40, 28, 16, ${alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(sx + ox, sy + oy, Math.max(5, baseW * 0.7), Math.max(2, baseW * 0.13), 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
     const img = art[name];
@@ -1620,26 +1718,24 @@
     const bobY = opt.bobY || 0;
     const air = opt.air || 0;
     const p = proj(e.x + bobX, air + bobY, e.z);
-    const dh = unit(p.s) * opt.h;
-    const dw = dh * (img.naturalWidth / img.naturalHeight);
-    const foot = proj(e.x + bobX, 0, e.z);
-    if (opt.contact) {
-      ctx.fillStyle = "rgba(40, 28, 16, 0.1)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx, foot.sy - dh * 0.42, dw * 0.4, Math.max(2, dh * 0.2), 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (opt.shadow) {
-      ctx.fillStyle = "rgba(40, 28, 16, 0.26)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx, foot.sy, dw * 0.36, Math.max(3, dh * 0.065), 0, 0, Math.PI * 2);
-      ctx.fill();
+    if (air) {
+      const dh = unit(p.s) * opt.h;
+      const dw = dh * (img.naturalWidth / img.naturalHeight);
+      ctx.save();
+      ctx.translate(p.sx, p.sy);
+      if (opt.spin) ctx.rotate(opt.spin);
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+      return true;
     }
-    ctx.save();
-    ctx.translate(opt.air ? p.sx : foot.sx, opt.air ? p.sy : foot.sy);
-    if (opt.spin) ctx.rotate(opt.spin);
-    if (opt.air) ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-    else ctx.drawImage(img, -dw / 2, -dh, dw, dh);
-    ctx.restore();
+    const box = spriteMetrics(img);
+    const contentH = Math.max(1, box.bottom - box.top + 1);
+    const foot = proj(e.x + bobX, 0, e.z);
+    const dhVis = unit(foot.s) * opt.h;
+    const scale = dhVis / contentH;
+    const baseW = Math.max(6, (box.baseRight - box.baseLeft + 1) * scale);
+    if (opt.shadow || opt.contact) groundShadow(foot.sx, foot.sy, baseW, opt.contact ? 0.16 : 0.3);
+    ctx.drawImage(img, foot.sx - box.cx * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
   function drawEntity(e) {
