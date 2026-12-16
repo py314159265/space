@@ -44,10 +44,17 @@ for (const name of SOUND_NAMES) {
 }
 Math.random = random;
 
+const expectedClips = [
+  "voice-chip.m4a", "voice-chip.mp3", "voice-chip.ogg",
+  "voice-crab.m4a", "voice-crab.mp3", "voice-crab.ogg",
+  "voice-mine.m4a", "voice-mine.mp3", "voice-mine.ogg",
+];
 const clips = fs.readdirSync(new URL("./assets/", import.meta.url))
   .filter((name) => /^voice-.*\.(ogg|mp3|m4a)$/.test(name))
   .sort();
-if (clips.length < 9) throw new Error(`expected voice clips, found ${clips.length}`);
+if (clips.join() !== expectedClips.join()) {
+  throw new Error(`voice clips are ${clips.join(", ")}`);
+}
 const decodeCtx = new OfflineAudioContext(1, 44100, 44100);
 for (const name of clips) {
   const raw = fs.readFileSync(new URL(`./assets/${name}`, import.meta.url));

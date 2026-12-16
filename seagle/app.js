@@ -1,4 +1,4 @@
-import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215e";
+import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215f";
 /* Seagle: a three-lane shoreline run. Static page, no runtime CDN. */
 (() => {
   const BEST_KEY = "seagle-best";
@@ -62,9 +62,9 @@ import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=
   let audioUnlocked = false;
   const voiceBufs = {};
   const VOICE_LINES = {
-    crab: ["voice-crab-1", "voice-crab-2", "voice-crab-3"],
-    chip: ["voice-chip-1", "voice-chip-2", "voice-chip-3"],
-    mine: ["voice-mine-1", "voice-mine-2", "voice-mine-3"],
+    crab: "voice-crab",
+    chip: "voice-chip",
+    mine: "voice-mine",
   };
 
   function resize() {
@@ -130,8 +130,7 @@ import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=
       if (now - lastCallAt < 1500) return;
       if (Math.random() < 0.4) return;
       lastCallAt = now;
-      const pool = kind === "crab" ? VOICE_LINES.crab : kind === "fries" ? VOICE_LINES.chip : VOICE_LINES.mine;
-      const name = pool[(Math.random() * pool.length) | 0];
+      const name = kind === "crab" ? VOICE_LINES.crab : kind === "fries" ? VOICE_LINES.chip : VOICE_LINES.mine;
       const buf = voiceBufs[name];
       if (!buf) {
         play(kind === "crab" ? "crab-call" : kind === "fries" ? "chip-call" : "mine-call");
@@ -140,7 +139,7 @@ import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=
       try {
         const a = ac();
         if (!a || !master) return;
-        playClip(a, master, buf, a.currentTime + 0.02, 0.94 + Math.random() * 0.1);
+        playClip(a, master, buf, a.currentTime + 0.02, 1);
       } catch (err) { /* voice is optional */ }
     },
     gold() { if (pickupOk()) play("gold"); },
@@ -1926,7 +1925,7 @@ import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=
     if (!a) return;
     const ext = voiceExt();
     const stamp = window.SG_VERSION || "";
-    for (const name of [...VOICE_LINES.crab, ...VOICE_LINES.chip, ...VOICE_LINES.mine]) {
+    for (const name of Object.values(VOICE_LINES)) {
       fetch(`assets/${name}.${ext}?v=${stamp}`)
         .then((res) => (res.ok ? res.arrayBuffer() : null))
         .then((raw) => (raw ? a.decodeAudioData(raw) : null))
