@@ -1,4 +1,4 @@
-import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d";
+import { createOutput, playClip, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215e";
 /* Seagle: a three-lane shoreline run. Static page, no runtime CDN. */
 (() => {
   const BEST_KEY = "seagle-best";
@@ -9,7 +9,9 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
   const GROUND_H = new Set(["castle", "towel", "chair", "umbrella", "tent"]);
-  const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull"]);
+  const AIR_H = new Set(["kite", "ball", "flag", "drone", "gull"]);
+  const TOWER_TOP = 1.68;
+  const TOWER_W = 0.86;
   const PERSON_H = 1.45 * 1.7;
   const CHIP_SPRITES = ["person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4"];
   const SNACK = new Set(["crab", "fries", "golden"]);
@@ -57,6 +59,13 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
   let edgesReady = false;
   const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel", "sun-umbrella", "beach-tent", "sand-castle"];
   let lastCallAt = 0;
+  let audioUnlocked = false;
+  const voiceBufs = {};
+  const VOICE_LINES = {
+    crab: ["voice-crab-1", "voice-crab-2", "voice-crab-3"],
+    chip: ["voice-chip-1", "voice-chip-2", "voice-chip-3"],
+    mine: ["voice-mine-1", "voice-mine-2", "voice-mine-3"],
+  };
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -87,8 +96,13 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
       actx = new Ctx();
       master = createOutput(actx, actx.destination);
     }
-    if (actx.state === "suspended") actx.resume().catch(() => {});
     return actx;
+  }
+  function unlockAudio() {
+    const a = ac();
+    if (!a || audioUnlocked || a.state !== "suspended") return;
+    audioUnlocked = true;
+    a.resume().catch(() => { audioUnlocked = false; });
   }
   function play(name) {
     if (!soundOn) return;
@@ -110,29 +124,24 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     crab() { if (pickupOk()) play("crab"); },
     chip() { if (pickupOk()) play("chip"); },
     squawk() { play("squawk"); },
-    speak(phrase) {
-      const say = window.speechSynthesis;
-      if (!say || typeof SpeechSynthesisUtterance !== "function" || say.speaking) return;
-      try {
-        const utter = new SpeechSynthesisUtterance(phrase);
-        utter.pitch = 1.7 + Math.random() * 0.25;
-        utter.rate = 1.35 + Math.random() * 0.2;
-        const voices = say.getVoices();
-        if (voices && voices.length) utter.voice = voices[0];
-        say.speak(utter);
-      } catch (err) { /* the tone already played */ }
-    },
     callout(kind) {
       if (!soundOn) return;
       const now = performance.now();
       if (now - lastCallAt < 1500) return;
       if (Math.random() < 0.4) return;
       lastCallAt = now;
-      const crab = kind === "crab";
-      const mine = Math.random() < 0.5;
-      const line = crab ? (mine ? "Mine mine mine!" : "Crab!") : (mine ? "Mine mine mine!" : "Chip chip chip!");
-      play(line.startsWith("Crab") ? "crab-call" : line.startsWith("Chip") ? "chip-call" : "mine-call");
-      this.speak(line);
+      const pool = kind === "crab" ? VOICE_LINES.crab : kind === "fries" ? VOICE_LINES.chip : VOICE_LINES.mine;
+      const name = pool[(Math.random() * pool.length) | 0];
+      const buf = voiceBufs[name];
+      if (!buf) {
+        play(kind === "crab" ? "crab-call" : kind === "fries" ? "chip-call" : "mine-call");
+        return;
+      }
+      try {
+        const a = ac();
+        if (!a || !master) return;
+        playClip(a, master, buf, a.currentTime + 0.02, 0.94 + Math.random() * 0.1);
+      } catch (err) { /* voice is optional */ }
     },
     gold() { if (pickupOk()) play("gold"); },
     crash() { play("crash"); },
@@ -143,7 +152,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     $("mute").setAttribute("aria-pressed", on ? "false" : "true");
     $("mute").textContent = on ? "Sound on" : "Sound off";
     try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch (err) { /* ignore */ }
-    if (on) ac();
+    if (on) unlockAudio();
   }
 
   function proj(x, y, z) {
@@ -228,6 +237,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
   }
   function begin() {
     if (!artSettled()) return;
+    unlockAudio();
     resetRun();
     mode = "play";
     show("hud");
@@ -305,8 +315,11 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     const roll = Math.random();
     if (roll < 0.08) { take("golden"); return; }
     if (roll < 0.34) {
-      take(pick(["kite", "ball", "tower", "flag", "drone", "gull"]));
-      if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
+      const busy = ents.some((e) => e.kind === "tower" && e.zAbs > distance - 4);
+      let kind = pick(busy ? ["kite", "ball", "flag", "drone", "gull"] : ["kite", "ball", "tower", "flag", "drone", "gull"]);
+      take(kind);
+      if (kind === "tower") nextSpawn += 8;
+      if (Math.random() < (kind === "tower" ? 0.45 : 0.7)) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
     if (roll < 0.62) {
@@ -433,11 +446,14 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
         ents.splice(i, 1);
         continue;
       }
-      if (e.resolved || e.z > 1.45 || e.z < 0.62) continue;
+      if (e.resolved) continue;
+      const tower = e.kind === "tower";
+      if (tower ? (e.z > 1.55 || e.z < 0.5) : (e.z > 1.45 || e.z < 0.62)) continue;
       const ex = e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
-      const reach = 0.46;
+      const reach = tower ? TOWER_W * 0.5 : 0.46;
       if (Math.abs(ex - player.x) > reach) continue;
-      if (!SNACK.has(e.kind) && hazardHits(e.kind)) {
+      const struck = tower ? player.inv <= 0 && player.y < TOWER_TOP : (!SNACK.has(e.kind) && hazardHits(e.kind));
+      if (struck) {
         e.resolved = true;
         const names = {
           castle: "A sandcastle caught the dive.",
@@ -447,7 +463,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
           tent: "A beach tent was on the sand.",
           kite: "A kite string crossed the glide.",
           ball: "A beach ball was in the air.",
-          tower: "The lifeguard tower needs a climb.",
+          tower: "Smacked into the lifeguard tower.",
           flag: "A flagpole stood in the lane.",
           drone: "A drone hovered in the lane.",
           gull: "Another gull had that air.",
@@ -1708,6 +1724,19 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     ctx.drawImage(img, foot.sx - anchor * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
+  function drawTower(e) {
+    if (!ready("lifeguard-tower")) return false;
+    const img = art["lifeguard-tower"];
+    const foot = proj(e.x, 0, e.z);
+    const crown = proj(e.x, TOWER_TOP, e.z);
+    const s = FOCAL / (FOCAL + Math.max(0.12, e.z));
+    const spread = Math.min(w * 0.48, h * 0.52);
+    const dw = TOWER_W * s * spread;
+    const dh = Math.max(8, foot.sy - crown.sy);
+    groundShadow(foot.sx, foot.sy, dw, 0.3);
+    ctx.drawImage(img, foot.sx - dw / 2, crown.sy, dw, dh);
+    return true;
+  }
   function drawEntity(e) {
     const crabBob = Math.sin(time * 7 + e.zAbs) * 0.12;
     if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.93, shadow: true, bobX: crabBob })) return;
@@ -1730,7 +1759,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     if ((e.kind === "ball" || e.kind === "frisbee") && drawAirPhoto(e, "beach-ball", 0.58, Math.sin(time * 2 + e.zAbs) * 0.05, time * 0.6 + e.zAbs)) return;
     if (e.kind === "flag" && drawRootedAir(e, "flag")) return;
     if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true, wide: true })) return;
-    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: PERSON_H * 2.75, shadow: true, wide: true })) return;
+    if (e.kind === "tower" && drawTower(e)) return;
     if (e.kind === "gull" && drawFlapGull(e)) return;
     if (e.kind === "crab") drawCrab(e);
     else if (e.kind === "fries" || e.kind === "squirt") drawPerson(e);
@@ -1886,6 +1915,26 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     requestAnimationFrame(frame);
   }
 
+  function voiceExt() {
+    const probe = document.createElement("audio");
+    if (probe.canPlayType('audio/ogg; codecs="vorbis"')) return "ogg";
+    if (probe.canPlayType("audio/mp4")) return "m4a";
+    return "mp3";
+  }
+  function loadVoices() {
+    const a = ac();
+    if (!a) return;
+    const ext = voiceExt();
+    const stamp = window.SG_VERSION || "";
+    for (const name of [...VOICE_LINES.crab, ...VOICE_LINES.chip, ...VOICE_LINES.mine]) {
+      fetch(`assets/${name}.${ext}?v=${stamp}`)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((raw) => (raw ? a.decodeAudioData(raw) : null))
+        .then((buf) => { if (buf) voiceBufs[name] = buf; })
+        .catch(() => {});
+    }
+  }
+
   function boot() {
     resize();
     try { soundOn = localStorage.getItem(SOUND_KEY) === "1"; } catch (err) { soundOn = false; }
@@ -1910,6 +1959,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
     }
     paintPlay();
     openMenu();
+    loadVoices();
     requestAnimationFrame(frame);
 
     window.__seagle = {
@@ -1952,6 +2002,8 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d"
         }
         for (const item of list) ents.push({ ...item, resolved: false, hue: item.hue || 1, zAbs: distance + item.z });
         if (stats && stats.y != null) player.y = stats.y;
+        if (stats && stats.climb) player.climbT = stats.climb;
+        if (stats && stats.dive) player.diveT = stats.dive;
         if (stats && stats.x != null) player.x = stats.x;
         if (stats && stats.lane != null) player.lane = stats.lane;
         if (stats && stats.loot) {

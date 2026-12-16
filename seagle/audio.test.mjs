@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { OfflineAudioContext } from "node-web-audio-api";
 import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs";
 
@@ -42,7 +43,32 @@ for (const name of SOUND_NAMES) {
   console.log(`${ok ? "ok" : "FAIL"} ${name} peak=${stats.peak.toFixed(4)} jump=${stats.maxJump.toFixed(4)}`);
 }
 Math.random = random;
-if (failed) {
-  throw new Error(`${failed} sound${failed === 1 ? "" : "s"} outside jump ${JUMP} or peak ${PEAK_MIN}..${PEAK_MAX}`);
+
+const clips = fs.readdirSync(new URL("./assets/", import.meta.url))
+  .filter((name) => /^voice-.*\.(ogg|mp3|m4a)$/.test(name))
+  .sort();
+if (clips.length < 9) throw new Error(`expected voice clips, found ${clips.length}`);
+const decodeCtx = new OfflineAudioContext(1, 44100, 44100);
+for (const name of clips) {
+  const raw = fs.readFileSync(new URL(`./assets/${name}`, import.meta.url));
+  const copy = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  const audio = await decodeCtx.decodeAudioData(copy);
+  const data = audio.getChannelData(0);
+  let peak = 0;
+  let maxJump = 0;
+  for (let i = 1; i < data.length; i++) {
+    const amp = Math.abs(data[i]);
+    if (amp > peak) peak = amp;
+    const jump = Math.abs(data[i] - data[i - 1]);
+    if (jump > maxJump) maxJump = jump;
+  }
+  const edge = Math.max(Math.abs(data[0]), Math.abs(data[data.length - 1]));
+  const ok = maxJump <= JUMP && peak <= PEAK_MAX && peak >= PEAK_MIN && edge <= 0.001;
+  if (!ok) failed += 1;
+  console.log(`${ok ? "ok" : "FAIL"} ${name} peak=${peak.toFixed(4)} jump=${maxJump.toFixed(4)} edge=${edge.toFixed(5)}`);
 }
-console.log("ok seagle audio", SOUND_NAMES.length, "sounds");
+
+if (failed) {
+  throw new Error(`${failed} sound${failed === 1 ? "" : "s"} outside jump ${JUMP}, peak ${PEAK_MIN}..${PEAK_MAX}, or a silent edge`);
+}
+console.log("ok seagle audio", SOUND_NAMES.length, "sounds", clips.length, "clips");
