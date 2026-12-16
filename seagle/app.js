@@ -1,4 +1,4 @@
-import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c";
+import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215d";
 /* Seagle: a three-lane shoreline run. Static page, no runtime CDN. */
 (() => {
   const BEST_KEY = "seagle-best";
@@ -1605,6 +1605,40 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c"
       wideLeft = baseLeft;
       wideRight = baseRight;
     }
+    const contentH = Math.max(1, bottom - top + 1);
+    const yA = top + Math.round(contentH * 0.12);
+    const yB = top + Math.round(contentH * 0.28);
+    let shoulder = Math.max(1, baseRight - baseLeft + 1);
+    for (let y = yA; y <= yB; y++) {
+      let rowL = w0;
+      let rowR = -1;
+      for (let x = left; x <= right; x++) {
+        if (data[(y * w0 + x) * 4 + 3] > 48) {
+          if (x < rowL) rowL = x;
+          if (x > rowR) rowR = x;
+        }
+      }
+      if (rowR >= rowL) shoulder = Math.max(shoulder, rowR - rowL + 1);
+    }
+    const wideSpan = Math.max(1, wideRight - wideLeft + 1);
+    const narrowSpan = Math.max(1, baseRight - baseLeft + 1);
+    let contactY = bottom;
+    if (narrowSpan < wideSpan * 0.2) {
+      let accL = w0;
+      let accR = -1;
+      for (let y = bottom; y >= wideTop; y--) {
+        for (let x = left; x <= right; x++) {
+          if (data[(y * w0 + x) * 4 + 3] > 48) {
+            if (x < accL) accL = x;
+            if (x > accR) accR = x;
+          }
+        }
+        if (accR >= accL && accR - accL + 1 >= wideSpan * 0.7) {
+          contactY = y;
+          break;
+        }
+      }
+    }
     const box = {
       w: w0,
       h: h0,
@@ -1616,17 +1650,32 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c"
       wideCx: (wideLeft + wideRight) / 2,
       wideLeft,
       wideRight,
+      shoulder,
+      contactY,
     };
     spriteBox.set(img, box);
     return box;
   }
   function groundShadow(sx, sy, baseW, alpha) {
-    const ox = Math.max(2, baseW * 0.04);
-    const oy = Math.max(1.5, baseW * 0.03);
+    const rx = Math.max(8, baseW * 0.5);
+    const ry = Math.max(3, rx * 0.22);
     ctx.fillStyle = `rgba(40, 28, 16, ${alpha})`;
     ctx.beginPath();
-    ctx.ellipse(sx + ox, sy + oy, Math.max(4, baseW * 0.5), Math.max(2, baseW * 0.08), 0.08, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+  function drawCanopyShadow(e, name, opt) {
+    if (!ready(name)) return false;
+    const img = art[name];
+    const foot = proj(e.x + (opt.bobX || 0), 0, e.z);
+    const dh = unit(foot.s) * opt.h;
+    const dw = dh * (img.naturalWidth / img.naturalHeight);
+    ctx.fillStyle = "rgba(40, 28, 16, 0.26)";
+    ctx.beginPath();
+    ctx.ellipse(foot.sx, foot.sy, dw * 0.36, Math.max(3, dh * 0.065), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(img, foot.sx - dw / 2, foot.sy - dh, dw, dh);
+    return true;
   }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
@@ -1653,8 +1702,9 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c"
     const spanL = opt.wide ? box.wideLeft : box.baseLeft;
     const spanR = opt.wide ? box.wideRight : box.baseRight;
     const anchor = opt.wide ? box.wideCx : box.cx;
-    const baseW = Math.max(6, (spanR - spanL + 1) * scale);
-    if (opt.shadow || opt.contact) groundShadow(foot.sx, foot.sy, baseW, opt.contact ? 0.16 : 0.3);
+    const baseW = opt.shoulders ? Math.max(6, box.shoulder * scale) : Math.max(6, (spanR - spanL + 1) * scale);
+    const contactY = opt.wide ? box.contactY : box.bottom;
+    if (opt.shadow || opt.contact) groundShadow(foot.sx, foot.sy - (box.bottom - contactY) * scale, baseW, opt.contact ? 0.16 : 0.3);
     ctx.drawImage(img, foot.sx - anchor * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
@@ -1663,7 +1713,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c"
     if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.93, shadow: true, bobX: crabBob })) return;
     if (e.kind === "fries") {
       if (!e.sprite) e.sprite = chipSprite();
-      if (e.sprite && drawCutout(e, e.sprite, { h: PERSON_H, shadow: true })) return;
+      if (e.sprite && drawCutout(e, e.sprite, { h: PERSON_H, shadow: true, shoulders: true })) return;
     }
     if (e.kind === "kite") {
       const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.06;
@@ -1689,7 +1739,7 @@ import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c"
     else if (e.kind === "castle") drawCastle(e);
     else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: PERSON_H * 0.5, shadow: true, wide: true })) return;
     else if (e.kind === "tent" && drawCutout(e, "beach-tent", { h: PERSON_H * 1.1, shadow: true, wide: true })) return;
-    else if ((e.kind === "umbrella" || e.kind === "deco-brolly") && drawCutout(e, "sun-umbrella", { h: PERSON_H * 1.3, shadow: true })) return;
+    else if ((e.kind === "umbrella" || e.kind === "deco-brolly") && drawCanopyShadow(e, "sun-umbrella", { h: PERSON_H * 1.3 })) return;
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);

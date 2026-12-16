@@ -1,5 +1,5 @@
 # Renders every Seagle sound, including each callout, and fails if a
-# sample jumps by more than 0.1 or the peak exceeds 0.9.
+# sample jumps by more than 0.1 or the peak is outside 0.1..0.9.
 name: Seagle audio
 
 on:

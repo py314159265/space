@@ -2,7 +2,7 @@ export const SOUND_NAMES = ["lane", "crab", "chip", "squawk", "crab-call", "chip
 
 export function createOutput(ctx, destination) {
   const master = ctx.createGain();
-  master.gain.value = 0.35;
+  master.gain.value = 1;
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -24;
   comp.knee.value = 20;
@@ -57,23 +57,29 @@ function noise(ctx, dest, t0, dur, peak) {
   const n = Math.floor(ctx.sampleRate * dur);
   const buf = ctx.createBuffer(1, n, ctx.sampleRate);
   const data = buf.getChannelData(0);
-  const atk = Math.floor(ctx.sampleRate * 0.02);
-  const rel = Math.floor(ctx.sampleRate * 0.04);
+  const atk = Math.floor(ctx.sampleRate * 0.025);
+  const rel = Math.floor(ctx.sampleRate * 0.05);
+  let acc = 0;
   let sum = 0;
   for (let i = 0; i < n; i++) {
     let edge = 1;
     if (i < atk) edge = i / atk;
     else if (i > n - rel) edge = Math.max(0, (n - 1 - i) / rel);
-    const sample = (Math.random() * 2 - 1) * edge;
-    data[i] = sample;
-    sum += sample;
+    acc += ((Math.random() * 2 - 1) - acc) * 0.045;
+    data[i] = acc * edge;
+    sum += data[i];
   }
   const mean = sum / n;
+  let peakBuf = 0;
   for (let i = 0; i < n; i++) {
     let edge = 1;
     if (i < atk) edge = i / atk;
     else if (i > n - rel) edge = Math.max(0, (n - 1 - i) / rel);
     data[i] = (data[i] - mean) * edge;
+    peakBuf = Math.max(peakBuf, Math.abs(data[i]));
+  }
+  if (peakBuf > 0) {
+    for (let i = 0; i < n; i++) data[i] /= peakBuf;
   }
   data[0] = 0;
   data[n - 1] = 0;
@@ -81,7 +87,7 @@ function noise(ctx, dest, t0, dur, peak) {
   src.buffer = buf;
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(2500, t0);
+  filter.frequency.setValueAtTime(900, t0);
   filter.Q.setValueAtTime(0.5, t0);
   const { g, tEnd } = shapedGain(ctx, dest, t0, peak, dur);
   src.connect(filter);
@@ -96,20 +102,20 @@ function syllables(ctx, dest, t0, freqs, peak) {
 }
 
 export function scheduleSound(name, ctx, dest, t0) {
-  if (name === "lane") tone(ctx, dest, t0, 520, 0.08, 0.01);
+  if (name === "lane") tone(ctx, dest, t0, 520, 0.08, 0.2);
   else if (name === "crab") {
-    tone(ctx, dest, t0, 440, 0.1, 0.008);
-    tone(ctx, dest, t0, 660, 0.12, 0.006);
+    tone(ctx, dest, t0, 440, 0.1, 0.12);
+    tone(ctx, dest, t0, 660, 0.12, 0.09);
   } else if (name === "chip") {
-    tone(ctx, dest, t0, 620, 0.09, 0.008);
-    tone(ctx, dest, t0, 880, 0.13, 0.006);
-  } else if (name === "squawk") syllables(ctx, dest, t0, [640, 820, 700], 0.005);
-  else if (name === "crab-call") syllables(ctx, dest, t0, [500, 720, 560], 0.005);
-  else if (name === "chip-call") syllables(ctx, dest, t0, [760, 1040, 820], 0.005);
-  else if (name === "mine-call") syllables(ctx, dest, t0, [600, 780, 660], 0.005);
-  else if (name === "gold") [523, 659, 784, 1046].forEach((freq, i) => tone(ctx, dest, t0 + i * 0.09, freq, 0.16, 0.006));
+    tone(ctx, dest, t0, 620, 0.09, 0.11);
+    tone(ctx, dest, t0, 880, 0.13, 0.08);
+  } else if (name === "squawk") syllables(ctx, dest, t0, [640, 820, 700], 0.2);
+  else if (name === "crab-call") syllables(ctx, dest, t0, [500, 720, 560], 0.2);
+  else if (name === "chip-call") syllables(ctx, dest, t0, [760, 1040, 820], 0.2);
+  else if (name === "mine-call") syllables(ctx, dest, t0, [600, 780, 660], 0.2);
+  else if (name === "gold") [523, 659, 784, 1046].forEach((freq, i) => tone(ctx, dest, t0 + i * 0.09, freq, 0.16, 0.09));
   else if (name === "crash") {
-    tone(ctx, dest, t0, 180, 0.28, 0.01);
-    noise(ctx, dest, t0, 0.16, 0.012);
-  } else if (name === "whoosh") noise(ctx, dest, t0, 0.14, 0.01);
+    tone(ctx, dest, t0, 180, 0.28, 0.14);
+    noise(ctx, dest, t0, 0.22, 0.24);
+  } else if (name === "whoosh") noise(ctx, dest, t0, 0.14, 0.2);
 }
