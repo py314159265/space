@@ -101,6 +101,23 @@ function syllables(ctx, dest, t0, freqs, peak) {
   freqs.forEach((freq, i) => tone(ctx, dest, t0 + i * 0.14, freq, 0.18, peak));
 }
 
+export function playClip(ctx, dest, buffer, t0, rate) {
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.playbackRate.setValueAtTime(rate, t0);
+  const g = ctx.createGain();
+  const dur = buffer.duration / Math.max(0.5, rate);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(1, t0 + 0.03);
+  const releaseAt = t0 + Math.max(0.08, dur - 0.08);
+  g.gain.setTargetAtTime(0.0001, releaseAt, 0.03);
+  src.connect(g);
+  g.connect(dest);
+  src.start(t0);
+  src.stop(releaseAt + 0.12);
+  releaseNodes(src, g);
+}
+
 export function scheduleSound(name, ctx, dest, t0) {
   if (name === "lane") tone(ctx, dest, t0, 520, 0.08, 0.2);
   else if (name === "crab") {
