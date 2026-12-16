@@ -1,0 +1,19 @@
+# Renders every Seagle sound, including each callout, and fails if a
+# sample jumps by more than 0.1 or the peak exceeds 0.9.
+name: Seagle audio
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0t64
+      - run: npm install --no-fund --no-audit node-web-audio-api
+        working-directory: seagle
+      - run: node audio.test.mjs
+        working-directory: seagle

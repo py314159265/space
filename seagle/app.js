@@ -1,3 +1,4 @@
+import { createOutput, scheduleSound, SOUND_NAMES } from "./sfx.mjs?v=20261215c";
 /* Seagle: a three-lane shoreline run. Static page, no runtime CDN. */
 (() => {
   const BEST_KEY = "seagle-best";
@@ -7,7 +8,7 @@
   const PLAYER_Z = 0.92;
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
-  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "tent"]);
+  const GROUND_H = new Set(["castle", "towel", "chair", "umbrella", "tent"]);
   const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull"]);
   const PERSON_H = 1.45 * 1.7;
   const CHIP_SPRITES = ["person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4"];
@@ -84,79 +85,17 @@
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       actx = new Ctx();
-      master = actx.createGain();
-      master.gain.value = 0.7;
-      const comp = actx.createDynamicsCompressor();
-      comp.threshold.value = -18;
-      comp.knee.value = 10;
-      comp.ratio.value = 8;
-      comp.attack.value = 0.003;
-      comp.release.value = 0.14;
-      master.connect(comp);
-      comp.connect(actx.destination);
+      master = createOutput(actx, actx.destination);
     }
     if (actx.state === "suspended") actx.resume().catch(() => {});
     return actx;
   }
-  function tone(freq, dur, type, peak) {
+  function play(name) {
     if (!soundOn) return;
     try {
       const a = ac();
       if (!a || !master) return;
-      const t0 = a.currentTime + 0.01;
-      const attack = 0.008;
-      const release = 0.01;
-      const tEnd = t0 + Math.max(dur, attack + release);
-      const o = a.createOscillator();
-      const g = a.createGain();
-      o.type = type;
-      o.frequency.setValueAtTime(freq, t0);
-      g.gain.value = 0;
-      g.gain.setValueAtTime(0, t0);
-      g.gain.linearRampToValueAtTime(peak, t0 + attack);
-      g.gain.linearRampToValueAtTime(0, tEnd);
-      o.connect(g);
-      g.connect(master);
-      o.start(t0);
-      o.stop(tEnd + 0.02);
-    } catch (err) { /* audio is optional */ }
-  }
-  function swoosh() {
-    if (!soundOn) return;
-    try {
-      const a = ac();
-      if (!a || !master) return;
-      const dur = 0.12;
-      const n = Math.floor(a.sampleRate * dur);
-      const buf = a.createBuffer(1, n, a.sampleRate);
-      const data = buf.getChannelData(0);
-      const attackN = Math.max(1, Math.floor(a.sampleRate * 0.008));
-      for (let i = 0; i < n; i++) {
-        const rise = i < attackN ? i / attackN : 1;
-        data[i] = (Math.random() * 2 - 1) * rise * (1 - i / n);
-      }
-      let sum = 0;
-      for (let i = 0; i < n; i++) sum += data[i];
-      const mean = sum / n;
-      for (let i = 0; i < n; i++) data[i] -= mean;
-      data[0] = 0;
-      data[n - 1] = 0;
-      const src = a.createBufferSource();
-      src.buffer = buf;
-      const g = a.createGain();
-      const filter = a.createBiquadFilter();
-      filter.type = "highpass";
-      filter.frequency.setValueAtTime(900, a.currentTime + 0.01);
-      const t0 = a.currentTime + 0.01;
-      g.gain.value = 0;
-      g.gain.setValueAtTime(0, t0);
-      g.gain.linearRampToValueAtTime(0.04, t0 + 0.008);
-      g.gain.linearRampToValueAtTime(0, t0 + dur);
-      src.connect(filter);
-      filter.connect(g);
-      g.connect(master);
-      src.start(t0);
-      src.stop(t0 + dur + 0.02);
+      scheduleSound(name, a, master, a.currentTime + 0.02);
     } catch (err) { /* audio is optional */ }
   }
   function pickupOk() {
@@ -166,35 +105,22 @@
     return true;
   }
   const sfx = {
-    flap() { swoosh(); },
-    lane() { tone(520, 0.06, "square", 0.03); },
-    crab() {
-      if (!pickupOk()) return;
-      tone(440, 0.07, "square", 0.02);
-      tone(660, 0.1, "square", 0.016);
-    },
-    chip() {
-      if (!pickupOk()) return;
-      tone(620, 0.06, "triangle", 0.022);
-      tone(880, 0.12, "triangle", 0.018);
-    },
-    squawk() {
-      tone(920, 0.09, "sawtooth", 0.018);
-      setTimeout(() => tone(1480, 0.08, "square", 0.012), 70);
-      setTimeout(() => tone(1100, 0.1, "sawtooth", 0.01), 140);
-    },
+    flap() { play("whoosh"); },
+    lane() { play("lane"); },
+    crab() { if (pickupOk()) play("crab"); },
+    chip() { if (pickupOk()) play("chip"); },
+    squawk() { play("squawk"); },
     speak(phrase) {
       const say = window.speechSynthesis;
-      if (!say || typeof SpeechSynthesisUtterance !== "function") return;
+      if (!say || typeof SpeechSynthesisUtterance !== "function" || say.speaking) return;
       try {
         const utter = new SpeechSynthesisUtterance(phrase);
-        utter.pitch = 1.6 + Math.random() * 0.55;
-        utter.rate = 1.2 + Math.random() * 0.45;
+        utter.pitch = 1.7 + Math.random() * 0.25;
+        utter.rate = 1.35 + Math.random() * 0.2;
         const voices = say.getVoices();
         if (voices && voices.length) utter.voice = voices[0];
-        say.cancel();
         say.speak(utter);
-      } catch (err) { /* squawk already played */ }
+      } catch (err) { /* the tone already played */ }
     },
     callout(kind) {
       if (!soundOn) return;
@@ -202,17 +128,14 @@
       if (now - lastCallAt < 1500) return;
       if (Math.random() < 0.4) return;
       lastCallAt = now;
-      const lines = kind === "crab"
-        ? ["Crab!", "Mine mine mine!"]
-        : ["Chip chip chip!", "Mine mine mine!"];
-      this.squawk();
-      this.speak(lines[(Math.random() * lines.length) | 0]);
+      const crab = kind === "crab";
+      const mine = Math.random() < 0.5;
+      const line = crab ? (mine ? "Mine mine mine!" : "Crab!") : (mine ? "Mine mine mine!" : "Chip chip chip!");
+      play(line.startsWith("Crab") ? "crab-call" : line.startsWith("Chip") ? "chip-call" : "mine-call");
+      this.speak(line);
     },
-    gold() {
-      if (!pickupOk()) return;
-      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.14, "triangle", 0.02), i * 80));
-    },
-    crash() { tone(180, 0.24, "sawtooth", 0.04); swoosh(); },
+    gold() { if (pickupOk()) play("gold"); },
+    crash() { play("crash"); },
   };
 
   function setSound(on) {
@@ -356,7 +279,7 @@
     return item;
   }
   function groundKinds() {
-    const kinds = ["castle", "umbrella", "chair", "bucket", "towel"];
+    const kinds = ["castle", "umbrella", "chair", "towel"];
     if (ready("beach-tent")) kinds.push("tent");
     return kinds;
   }
@@ -518,7 +441,6 @@
         e.resolved = true;
         const names = {
           castle: "A sandcastle caught the dive.",
-          bucket: "A bucket was on the sand.",
           towel: "A towel snagged the dive.",
           chair: "A deck chair caught the dive.",
           umbrella: "An umbrella was waiting on the sand.",
@@ -1387,30 +1309,6 @@
     ctx.fill();
   }
 
-  function drawBucket(e) {
-    const rim = proj(e.x, 0.28, e.z);
-    const foot = proj(e.x, 0, e.z);
-    const sc = unit(foot.s);
-    drawShadow(e.x, e.z, sc * 0.04);
-    ctx.fillStyle = "#3d8ec4";
-    ctx.beginPath();
-    ctx.moveTo(rim.sx - sc * 0.16, rim.sy);
-    ctx.lineTo(rim.sx + sc * 0.16, rim.sy);
-    ctx.lineTo(foot.sx + sc * 0.24, foot.sy);
-    ctx.lineTo(foot.sx - sc * 0.24, foot.sy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#6eb4dc";
-    ctx.beginPath();
-    ctx.ellipse(rim.sx, rim.sy, sc * 0.18, sc * 0.055, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#f4efe4";
-    ctx.lineWidth = Math.max(1.5, sc * 0.045);
-    ctx.beginPath();
-    ctx.arc(rim.sx, rim.sy, sc * 0.14, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-  }
-
   function drawUmbrella(e) {
     const foot = proj(e.x, 0, e.z);
     const cap = proj(e.x, 1.35, e.z);
@@ -1676,20 +1574,36 @@
       left = 0;
       right = w0 - 1;
     }
-    const band = Math.max(2, Math.round((bottom - top) * 0.07));
-    let baseLeft = w0;
-    let baseRight = -1;
-    for (let y = Math.max(top, bottom - band); y <= bottom; y++) {
-      for (let x = 0; x < w0; x++) {
-        if (data[(y * w0 + x) * 4 + 3] > 48) {
-          if (x < baseLeft) baseLeft = x;
-          if (x > baseRight) baseRight = x;
+    const spanFrom = (y0) => {
+      let baseLeft = w0;
+      let baseRight = -1;
+      for (let y = y0; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+          if (data[(y * w0 + x) * 4 + 3] > 48) {
+            if (x < baseLeft) baseLeft = x;
+            if (x > baseRight) baseRight = x;
+          }
         }
       }
+      return [baseLeft, baseRight];
+    };
+    const narrowTop = Math.max(0, bottom - Math.max(2, Math.round(h0 * 0.08)) + 1);
+    let [baseLeft, baseRight] = spanFrom(narrowTop);
+    const contentW = Math.max(1, right - left + 1);
+    let wideTop = narrowTop;
+    let [wideLeft, wideRight] = [baseLeft, baseRight];
+    const floor = Math.max(top, bottom - Math.round(h0 * 0.22));
+    while (wideRight - wideLeft < contentW * 0.5 && wideTop > floor) {
+      wideTop -= Math.max(1, Math.round(h0 * 0.02));
+      [wideLeft, wideRight] = spanFrom(wideTop);
     }
     if (baseRight < 0) {
       baseLeft = left;
       baseRight = right;
+    }
+    if (wideRight < 0) {
+      wideLeft = baseLeft;
+      wideRight = baseRight;
     }
     const box = {
       w: w0,
@@ -1699,16 +1613,19 @@
       cx: (baseLeft + baseRight) / 2,
       baseLeft,
       baseRight,
+      wideCx: (wideLeft + wideRight) / 2,
+      wideLeft,
+      wideRight,
     };
     spriteBox.set(img, box);
     return box;
   }
   function groundShadow(sx, sy, baseW, alpha) {
-    const ox = Math.max(2, baseW * 0.14);
-    const oy = Math.max(1.5, baseW * 0.07);
+    const ox = Math.max(2, baseW * 0.04);
+    const oy = Math.max(1.5, baseW * 0.03);
     ctx.fillStyle = `rgba(40, 28, 16, ${alpha})`;
     ctx.beginPath();
-    ctx.ellipse(sx + ox, sy + oy, Math.max(5, baseW * 0.7), Math.max(2, baseW * 0.13), 0.2, 0, Math.PI * 2);
+    ctx.ellipse(sx + ox, sy + oy, Math.max(4, baseW * 0.5), Math.max(2, baseW * 0.08), 0.08, 0, Math.PI * 2);
     ctx.fill();
   }
   function drawCutout(e, name, opt) {
@@ -1733,9 +1650,12 @@
     const foot = proj(e.x + bobX, 0, e.z);
     const dhVis = unit(foot.s) * opt.h;
     const scale = dhVis / contentH;
-    const baseW = Math.max(6, (box.baseRight - box.baseLeft + 1) * scale);
+    const spanL = opt.wide ? box.wideLeft : box.baseLeft;
+    const spanR = opt.wide ? box.wideRight : box.baseRight;
+    const anchor = opt.wide ? box.wideCx : box.cx;
+    const baseW = Math.max(6, (spanR - spanL + 1) * scale);
     if (opt.shadow || opt.contact) groundShadow(foot.sx, foot.sy, baseW, opt.contact ? 0.16 : 0.3);
-    ctx.drawImage(img, foot.sx - box.cx * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
+    ctx.drawImage(img, foot.sx - anchor * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
   function drawEntity(e) {
@@ -1759,17 +1679,16 @@
     }
     if ((e.kind === "ball" || e.kind === "frisbee") && drawAirPhoto(e, "beach-ball", 0.58, Math.sin(time * 2 + e.zAbs) * 0.05, time * 0.6 + e.zAbs)) return;
     if (e.kind === "flag" && drawRootedAir(e, "flag")) return;
-    if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true })) return;
-    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: PERSON_H * 2.75, shadow: true })) return;
+    if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true, wide: true })) return;
+    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: PERSON_H * 2.75, shadow: true, wide: true })) return;
     if (e.kind === "gull" && drawFlapGull(e)) return;
     if (e.kind === "crab") drawCrab(e);
     else if (e.kind === "fries" || e.kind === "squirt") drawPerson(e);
     else if (e.kind === "golden") drawGolden(e);
-    else if (e.kind === "castle" && drawCutout(e, "sand-castle", { h: PERSON_H * 0.4, shadow: true })) return;
+    else if (e.kind === "castle" && drawCutout(e, "sand-castle", { h: PERSON_H * 0.4, shadow: true, wide: true })) return;
     else if (e.kind === "castle") drawCastle(e);
-    else if (e.kind === "bucket") drawBucket(e);
-    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: PERSON_H * 0.5, shadow: true })) return;
-    else if (e.kind === "tent" && drawCutout(e, "beach-tent", { h: PERSON_H * 1.1, shadow: true })) return;
+    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: PERSON_H * 0.5, shadow: true, wide: true })) return;
+    else if (e.kind === "tent" && drawCutout(e, "beach-tent", { h: PERSON_H * 1.1, shadow: true, wide: true })) return;
     else if ((e.kind === "umbrella" || e.kind === "deco-brolly") && drawCutout(e, "sun-umbrella", { h: PERSON_H * 1.3, shadow: true })) return;
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
@@ -1946,6 +1865,27 @@
     window.__seagle = {
       begin,
       finish,
+      async measureAudio() {
+        const rate = 44100;
+        const out = {};
+        for (const name of SOUND_NAMES) {
+          const off = new OfflineAudioContext(1, rate * 2, rate);
+          const dest = createOutput(off, off.destination);
+          scheduleSound(name, off, dest, 0.05);
+          const buf = await off.startRendering();
+          const data = buf.getChannelData(0);
+          let peak = 0;
+          let maxJump = 0;
+          for (let i = 1; i < data.length; i++) {
+            const amp = Math.abs(data[i]);
+            if (amp > peak) peak = amp;
+            const jump = Math.abs(data[i] - data[i - 1]);
+            if (jump > maxJump) maxJump = jump;
+          }
+          out[name] = { peak, maxJump };
+        }
+        return out;
+      },
       state: () => ({
         mode, distance, score: total(), lane: player.lane, x: player.x, y: player.y,
         dive: player.diveT, climb: player.climbT,
