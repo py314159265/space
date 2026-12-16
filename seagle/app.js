@@ -7,8 +7,10 @@
   const PLAYER_Z = 0.92;
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
-  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave", "spray"]);
+  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "tent"]);
   const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull"]);
+  const PERSON_H = 1.45 * 1.7;
+  const CHIP_SPRITES = ["person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4"];
   const SNACK = new Set(["crab", "fries", "golden"]);
 
   const canvas = document.getElementById("c");
@@ -52,8 +54,8 @@
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
   let edgesReady = false;
-  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel"];
-  let lastMineAt = 0;
+  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel", "sun-umbrella", "beach-tent", "sand-castle"];
+  let lastCallAt = 0;
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -181,24 +183,30 @@
       setTimeout(() => tone(1480, 0.08, "square", 0.012), 70);
       setTimeout(() => tone(1100, 0.1, "sawtooth", 0.01), 140);
     },
-    mine() {
-      if (!soundOn) return;
-      const now = performance.now();
-      if (now - lastMineAt < 2600) return;
-      lastMineAt = now;
-      this.squawk();
+    speak(phrase) {
       const say = window.speechSynthesis;
       if (!say || typeof SpeechSynthesisUtterance !== "function") return;
       try {
-        const phrase = Math.random() < 0.45 ? "Mine!" : "Mine mine mine!";
         const utter = new SpeechSynthesisUtterance(phrase);
-        utter.pitch = 1.9;
-        utter.rate = 1.5;
+        utter.pitch = 1.6 + Math.random() * 0.55;
+        utter.rate = 1.2 + Math.random() * 0.45;
         const voices = say.getVoices();
         if (voices && voices.length) utter.voice = voices[0];
         say.cancel();
         say.speak(utter);
       } catch (err) { /* squawk already played */ }
+    },
+    callout(kind) {
+      if (!soundOn) return;
+      const now = performance.now();
+      if (now - lastCallAt < 1500) return;
+      if (Math.random() < 0.4) return;
+      lastCallAt = now;
+      const lines = kind === "crab"
+        ? ["Crab!", "Mine mine mine!"]
+        : ["Chip chip chip!", "Mine mine mine!"];
+      this.squawk();
+      this.speak(lines[(Math.random() * lines.length) | 0]);
     },
     gold() {
       if (!pickupOk()) return;
@@ -336,8 +344,21 @@
     sfx.crash();
   }
 
+  function chipSprite() {
+    const live = CHIP_SPRITES.filter((name) => ready(name));
+    if (live.length) return live[(Math.random() * live.length) | 0];
+    if (CHIP_SPRITES.some((name) => art[name] === undefined)) return null;
+    return "person-fries";
+  }
   function ent(zAbs, x, kind) {
-    return { zAbs, x, kind, z: zAbs - distance, resolved: false, hue: (Math.abs(Math.sin(zAbs * 12.9898)) * 6) | 0 };
+    const item = { zAbs, x, kind, z: zAbs - distance, resolved: false, hue: (Math.abs(Math.sin(zAbs * 12.9898)) * 6) | 0 };
+    if (kind === "fries") item.sprite = chipSprite();
+    return item;
+  }
+  function groundKinds() {
+    const kinds = ["castle", "umbrella", "chair", "bucket", "towel"];
+    if (ready("beach-tent")) kinds.push("tent");
+    return kinds;
   }
   function freeLane(used) {
     const options = [-1, 0, 1].filter((lane) => !used.has(lane));
@@ -359,21 +380,20 @@
       return;
     }
     const roll = Math.random();
-    if (roll < 0.07) { take("golden"); return; }
-    if (roll < 0.16) { ents.push(ent(zAbs, -1, "wave")); return; }
+    if (roll < 0.08) { take("golden"); return; }
     if (roll < 0.34) {
       take(pick(["kite", "ball", "tower", "flag", "drone", "gull"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
-    if (roll < 0.58) {
-      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel", "spray"]));
+    if (roll < 0.62) {
+      take(pick(groundKinds()));
       if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
-    if (roll < 0.78) {
-      take(pick(["castle", "umbrella", "chair", "head"]));
+    if (roll < 0.8) {
+      take(pick(groundKinds()));
       if (Math.random() < 0.75) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
@@ -413,15 +433,15 @@
       player.magnet = 5.2;
       player.inv = 2.5;
       sfx.gold();
-      sfx.mine();
+      sfx.callout(kind);
       burst(player.x, player.y + 0.8, 1.2, "#f0b429", 10);
     } else if (kind === "fries") {
       sfx.chip();
-      sfx.mine();
+      sfx.callout(kind);
       burst(player.x, 0.9, 1.1, "#f6d34d", 6);
     } else {
       sfx.crab();
-      sfx.mine();
+      sfx.callout(kind);
       burst(player.x, 0.2, 1.1, "#e24b3a", 5);
     }
   }
@@ -439,11 +459,6 @@
     if (kind === "golden" || player.magnet > 0) return true;
     return diving();
   }
-  function waveX(z) {
-    const t = Math.max(0, Math.min(1, (9 - z) / 7));
-    return -1.2 + t * 0.7;
-  }
-
   function update(dt) {
     time += dt;
     wingClock += dt;
@@ -496,9 +511,8 @@
         continue;
       }
       if (e.resolved || e.z > 1.45 || e.z < 0.62) continue;
-      const water = e.kind === "wave" || e.kind === "spray";
-      const ex = water ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
-      const reach = water ? 0.58 : 0.46;
+      const ex = e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
+      const reach = 0.46;
       if (Math.abs(ex - player.x) > reach) continue;
       if (!SNACK.has(e.kind) && hazardHits(e.kind)) {
         e.resolved = true;
@@ -508,9 +522,7 @@
           towel: "A towel snagged the dive.",
           chair: "A deck chair caught the dive.",
           umbrella: "An umbrella was waiting on the sand.",
-          head: "That was someone's head.",
-          wave: "The wash splashed the dive.",
-          spray: "Dove into the spray.",
+          tent: "A beach tent was on the sand.",
           kite: "A kite string crossed the glide.",
           ball: "A beach ball was in the air.",
           tower: "The lifeguard tower needs a climb.",
@@ -1136,61 +1148,6 @@
     ctx.restore();
     return true;
   }
-  function drawFace() {
-    const node = $("face");
-    if (!node) return;
-    node.hidden = mode === "menu";
-    if (node.hidden) return;
-    const c = node.getContext("2d");
-    const s = 72;
-    c.clearRect(0, 0, s, s);
-    c.fillStyle = "#f7f4ee";
-    c.beginPath();
-    c.arc(36, 40, 24, 0, Math.PI * 2);
-    c.fill();
-    const dead = mode === "over";
-    const happy = !dead && player.lootT > 0;
-    const jx = Math.sin(time * 9) * 2.2;
-    const jy = Math.cos(time * 7) * 1.6;
-    const eye = (cx, cy) => {
-      c.fillStyle = "#fff";
-      c.beginPath();
-      c.arc(cx, cy, 7, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = "#243044";
-      c.lineWidth = 1.4;
-      c.stroke();
-      if (dead) {
-        c.beginPath();
-        c.arc(cx, cy, 3.2, time * 6, time * 6 + 4);
-        c.stroke();
-        return;
-      }
-      c.fillStyle = "#1b1b1b";
-      c.beginPath();
-      c.arc(cx + jx, cy + jy, happy ? 2.2 : 3.1, 0, Math.PI * 2);
-      c.fill();
-    };
-    eye(27, 36);
-    eye(45, 36);
-    c.fillStyle = "#f2b434";
-    c.beginPath();
-    c.moveTo(36, 18);
-    c.lineTo(26, 34);
-    c.lineTo(46, 34);
-    c.fill();
-    c.fillStyle = "#e23b32";
-    c.beginPath();
-    c.arc(36, 28, 3, 0, Math.PI * 2);
-    c.fill();
-    if (happy) {
-      c.strokeStyle = "#243044";
-      c.lineWidth = 1.6;
-      c.beginPath();
-      c.arc(36, 44, 6, 0.2, Math.PI - 0.2);
-      c.stroke();
-    }
-  }
   function drawBird(x, y, z) {
     if (drawPhotoBird(x, y, z)) return;
     const sand = proj(x, 0, z);
@@ -1480,27 +1437,6 @@
     ctx.stroke();
   }
 
-  function drawWave(e) {
-    const x = waveX(e.z);
-    const foot = proj(x, 0, e.z);
-    const sc = Math.max(10, unit(foot.s));
-    const pulse = 0.72 + 0.28 * Math.sin(time * 6.2 + e.zAbs);
-    ctx.save();
-    for (let i = 0; i < 9; i++) {
-      const phase = time * (2.4 + (i % 3) * 0.35) + i * 1.7 + e.zAbs;
-      const spread = (i - 4) * sc * 0.12 + Math.sin(phase) * sc * 0.08;
-      const lift = sc * (0.16 + (i % 4) * 0.1) * pulse + Math.abs(Math.sin(phase)) * sc * 0.1;
-      const rx = sc * (0.16 + (i % 3) * 0.06) * pulse;
-      const ry = rx * (0.45 + 0.2 * Math.sin(phase * 1.3));
-      ctx.globalAlpha = 0.28 + (i % 3) * 0.1;
-      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.95)" : "rgba(176, 222, 216, 0.9)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), Math.sin(phase) * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
   function drawGolden(e) {
     const p = proj(e.x, 1.55 + Math.sin(time * 4 + e.zAbs) * 0.08, e.z);
     const sc = unit(p.s);
@@ -1562,6 +1498,36 @@
     if (spin) ctx.rotate(spin);
     ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
+    return true;
+  }
+  const FLAP_FRAMES = ["gull-glide", "gull-glide", "gull-glide", "gull-up", "gull-glide", "gull-glide", "gull-down"];
+  const gullTint = {};
+  function darkerGull(name) {
+    if (gullTint[name]) return gullTint[name];
+    const src = art[name];
+    if (!src || !src.naturalWidth) return null;
+    const c = document.createElement("canvas");
+    c.width = src.naturalWidth;
+    c.height = src.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "rgba(28, 40, 54, 0.4)";
+    g.fillRect(0, 0, c.width, c.height);
+    gullTint[name] = c;
+    return c;
+  }
+  function drawFlapGull(e) {
+    const phase = (Math.abs(Math.sin(e.zAbs * 2.7)) * FLAP_FRAMES.length) | 0;
+    const tick = (Math.floor(wingClock * 8) + phase) % FLAP_FRAMES.length;
+    const name = ready(FLAP_FRAMES[tick]) ? FLAP_FRAMES[tick] : "gull-glide";
+    if (!ready(name)) return false;
+    const img = darkerGull(name) || art[name];
+    const flight = proj(e.x, CRUISE + Math.sin(time * 1.5 + e.zAbs) * 0.05, e.z);
+    const dw = gullSpan() * flightScale(e.z);
+    const dh = dw * (img.height / img.width);
+    laneShadow(e.x, e.z);
+    ctx.drawImage(img, flight.sx - dw / 2, flight.sy - dh / 2, dw, dh);
     return true;
   }
   function drawRootedAir(e, name) {
@@ -1647,25 +1613,6 @@
     ctx.lineTo(p.sx + sc * 0.06, p.sy - sc * 0.12);
     ctx.fill();
   }
-  function drawSpray(e) {
-    const foot = proj(waveX(e.z), 0.02, e.z);
-    const sc = Math.max(14, unit(foot.s) * 1.35);
-    const pulse = 0.7 + 0.3 * Math.sin(time * 5.4 + e.zAbs);
-    ctx.save();
-    for (let i = 0; i < 8; i++) {
-      const phase = time * (2.1 + (i % 3) * 0.3) + i * 1.4 + e.zAbs;
-      const spread = (i - 3.5) * sc * 0.16 + Math.sin(phase) * sc * 0.06;
-      const lift = sc * (0.05 + (i % 3) * 0.045) * pulse;
-      const rx = sc * (0.18 + (i % 3) * 0.05) * pulse;
-      const ry = rx * (0.32 + 0.12 * Math.sin(phase));
-      ctx.globalAlpha = 0.16 + (i % 3) * 0.06;
-      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.9)" : "rgba(170, 220, 214, 0.75)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
     const img = art[name];
@@ -1697,8 +1644,11 @@
   }
   function drawEntity(e) {
     const crabBob = Math.sin(time * 7 + e.zAbs) * 0.12;
-    if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.62, shadow: true, bobX: crabBob })) return;
-    if (e.kind === "fries" && drawCutout(e, "person-fries", { h: 1.45, shadow: true })) return;
+    if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.93, shadow: true, bobX: crabBob })) return;
+    if (e.kind === "fries") {
+      if (!e.sprite) e.sprite = chipSprite();
+      if (e.sprite && drawCutout(e, e.sprite, { h: PERSON_H, shadow: true })) return;
+    }
     if (e.kind === "kite") {
       const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.06;
       const flight = proj(e.x, CRUISE + bobY, e.z);
@@ -1714,22 +1664,23 @@
     if ((e.kind === "ball" || e.kind === "frisbee") && drawAirPhoto(e, "beach-ball", 0.58, Math.sin(time * 2 + e.zAbs) * 0.05, time * 0.6 + e.zAbs)) return;
     if (e.kind === "flag" && drawRootedAir(e, "flag")) return;
     if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true })) return;
-    if (e.kind === "tower" && drawRootedAir(e, "lifeguard-tower")) return;
-    if (e.kind === "gull" && drawAirPhoto(e, "gull-other", 1, Math.sin(time * 1.5 + e.zAbs) * 0.06, 0, Math.sin(time * 0.8 + e.zAbs) * 0.06)) return;
+    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: PERSON_H * 2.75, shadow: true })) return;
+    if (e.kind === "gull" && drawFlapGull(e)) return;
     if (e.kind === "crab") drawCrab(e);
-    else if (e.kind === "fries" || e.kind === "head" || e.kind === "squirt") drawPerson(e);
+    else if (e.kind === "fries" || e.kind === "squirt") drawPerson(e);
     else if (e.kind === "golden") drawGolden(e);
+    else if (e.kind === "castle" && drawCutout(e, "sand-castle", { h: PERSON_H * 0.4, shadow: true })) return;
     else if (e.kind === "castle") drawCastle(e);
     else if (e.kind === "bucket") drawBucket(e);
-    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: 1.05, shadow: true })) return;
+    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: PERSON_H * 0.5, shadow: true })) return;
+    else if (e.kind === "tent" && drawCutout(e, "beach-tent", { h: PERSON_H * 1.1, shadow: true })) return;
+    else if ((e.kind === "umbrella" || e.kind === "deco-brolly") && drawCutout(e, "sun-umbrella", { h: PERSON_H * 1.3, shadow: true })) return;
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);
     else if (e.kind === "flag") drawFlag(e);
     else if (e.kind === "drone") drawDrone(e);
     else if (e.kind === "gull") drawOtherGull(e);
-    else if (e.kind === "spray") drawSpray(e);
-    else if (e.kind === "wave") drawWave(e);
   }
 
   function fillDeco() {
@@ -1791,7 +1742,6 @@
       ctx.fillStyle = "#e25b3a";
       ctx.fillText("skraw", squawk.sx, squawk.sy);
     }
-    drawFace();
     if (player.magnet > 0 && mode === "play") {
       ctx.fillStyle = "rgba(240, 180, 41, 0.18)";
       ctx.beginPath();
