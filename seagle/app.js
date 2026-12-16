@@ -7,8 +7,10 @@
   const PLAYER_Z = 0.92;
   const DIVE_DUR = 0.74;
   const CLIMB_DUR = 0.7;
-  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "head", "wave", "spray"]);
+  const GROUND_H = new Set(["castle", "bucket", "towel", "chair", "umbrella", "tent"]);
   const AIR_H = new Set(["kite", "ball", "tower", "flag", "drone", "gull"]);
+  const PERSON_H = 1.45 * 1.7;
+  const CHIP_SPRITES = ["person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4"];
   const SNACK = new Set(["crab", "fries", "golden"]);
 
   const canvas = document.getElementById("c");
@@ -52,8 +54,8 @@
   let horizonSea = "rgb(168, 174, 172)";
   let horizonSand = "rgb(214, 198, 176)";
   let edgesReady = false;
-  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel"];
-  let lastMineAt = 0;
+  const ART_NAMES = ["backdrop", "gull-glide", "gull-up", "gull-down", "gull-bank-left", "gull-bank-right", "gull-dive", "tex-sand", "tex-wetsand", "tex-ocean", "crab", "person-fries", "person-chips-1", "person-chips-2", "person-chips-3", "person-chips-4", "lifeguard-tower", "kite", "beach-ball", "flag", "gull-other", "beach-chair", "beach-towel", "sun-umbrella", "beach-tent", "sand-castle"];
+  let lastCallAt = 0;
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -181,24 +183,30 @@
       setTimeout(() => tone(1480, 0.08, "square", 0.012), 70);
       setTimeout(() => tone(1100, 0.1, "sawtooth", 0.01), 140);
     },
-    mine() {
-      if (!soundOn) return;
-      const now = performance.now();
-      if (now - lastMineAt < 2600) return;
-      lastMineAt = now;
-      this.squawk();
+    speak(phrase) {
       const say = window.speechSynthesis;
       if (!say || typeof SpeechSynthesisUtterance !== "function") return;
       try {
-        const phrase = Math.random() < 0.45 ? "Mine!" : "Mine mine mine!";
         const utter = new SpeechSynthesisUtterance(phrase);
-        utter.pitch = 1.9;
-        utter.rate = 1.5;
+        utter.pitch = 1.6 + Math.random() * 0.55;
+        utter.rate = 1.2 + Math.random() * 0.45;
         const voices = say.getVoices();
         if (voices && voices.length) utter.voice = voices[0];
         say.cancel();
         say.speak(utter);
       } catch (err) { /* squawk already played */ }
+    },
+    callout(kind) {
+      if (!soundOn) return;
+      const now = performance.now();
+      if (now - lastCallAt < 1500) return;
+      if (Math.random() < 0.4) return;
+      lastCallAt = now;
+      const lines = kind === "crab"
+        ? ["Crab!", "Mine mine mine!"]
+        : ["Chip chip chip!", "Mine mine mine!"];
+      this.squawk();
+      this.speak(lines[(Math.random() * lines.length) | 0]);
     },
     gold() {
       if (!pickupOk()) return;
@@ -336,8 +344,21 @@
     sfx.crash();
   }
 
+  function chipSprite() {
+    const live = CHIP_SPRITES.filter((name) => ready(name));
+    if (live.length) return live[(Math.random() * live.length) | 0];
+    if (CHIP_SPRITES.some((name) => art[name] === undefined)) return null;
+    return "person-fries";
+  }
   function ent(zAbs, x, kind) {
-    return { zAbs, x, kind, z: zAbs - distance, resolved: false, hue: (Math.abs(Math.sin(zAbs * 12.9898)) * 6) | 0 };
+    const item = { zAbs, x, kind, z: zAbs - distance, resolved: false, hue: (Math.abs(Math.sin(zAbs * 12.9898)) * 6) | 0 };
+    if (kind === "fries") item.sprite = chipSprite();
+    return item;
+  }
+  function groundKinds() {
+    const kinds = ["castle", "umbrella", "chair", "bucket", "towel"];
+    if (ready("beach-tent")) kinds.push("tent");
+    return kinds;
   }
   function freeLane(used) {
     const options = [-1, 0, 1].filter((lane) => !used.has(lane));
@@ -359,21 +380,20 @@
       return;
     }
     const roll = Math.random();
-    if (roll < 0.07) { take("golden"); return; }
-    if (roll < 0.16) { ents.push(ent(zAbs, -1, "wave")); return; }
+    if (roll < 0.08) { take("golden"); return; }
     if (roll < 0.34) {
       take(pick(["kite", "ball", "tower", "flag", "drone", "gull"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
-    if (roll < 0.58) {
-      take(pick(["castle", "umbrella", "chair", "head", "bucket", "towel", "spray"]));
+    if (roll < 0.62) {
+      take(pick(groundKinds()));
       if (Math.random() < 0.55) take(pick(["kite", "ball", "flag", "drone"]));
       if (Math.random() < 0.7) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
-    if (roll < 0.78) {
-      take(pick(["castle", "umbrella", "chair", "head"]));
+    if (roll < 0.8) {
+      take(pick(groundKinds()));
       if (Math.random() < 0.75) take(Math.random() < 0.5 ? "crab" : "fries");
       return;
     }
@@ -413,15 +433,15 @@
       player.magnet = 5.2;
       player.inv = 2.5;
       sfx.gold();
-      sfx.mine();
+      sfx.callout(kind);
       burst(player.x, player.y + 0.8, 1.2, "#f0b429", 10);
     } else if (kind === "fries") {
       sfx.chip();
-      sfx.mine();
+      sfx.callout(kind);
       burst(player.x, 0.9, 1.1, "#f6d34d", 6);
     } else {
       sfx.crab();
-      sfx.mine();
+      sfx.callout(kind);
       burst(player.x, 0.2, 1.1, "#e24b3a", 5);
     }
   }
@@ -439,11 +459,6 @@
     if (kind === "golden" || player.magnet > 0) return true;
     return diving();
   }
-  function waveX(z) {
-    const t = Math.max(0, Math.min(1, (9 - z) / 7));
-    return -1.2 + t * 0.7;
-  }
-
   function update(dt) {
     time += dt;
     wingClock += dt;
@@ -496,9 +511,8 @@
         continue;
       }
       if (e.resolved || e.z > 1.45 || e.z < 0.62) continue;
-      const water = e.kind === "wave" || e.kind === "spray";
-      const ex = water ? waveX(e.z) : e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
-      const reach = water ? 0.58 : 0.46;
+      const ex = e.x + (e.kind === "crab" ? Math.sin(time * 7 + e.zAbs) * 0.12 : 0);
+      const reach = 0.46;
       if (Math.abs(ex - player.x) > reach) continue;
       if (!SNACK.has(e.kind) && hazardHits(e.kind)) {
         e.resolved = true;
@@ -508,9 +522,7 @@
           towel: "A towel snagged the dive.",
           chair: "A deck chair caught the dive.",
           umbrella: "An umbrella was waiting on the sand.",
-          head: "That was someone's head.",
-          wave: "The wash splashed the dive.",
-          spray: "Dove into the spray.",
+          tent: "A beach tent was on the sand.",
           kite: "A kite string crossed the glide.",
           ball: "A beach ball was in the air.",
           tower: "The lifeguard tower needs a climb.",
@@ -660,9 +672,12 @@
     oc.globalAlpha = 0.28;
     oc.fillStyle = "rgb(28, 96, 94)";
     oc.fillRect(0, 0, 512, 512);
-    oc.globalAlpha = 0.18;
-    oc.fillStyle = "rgb(186, 214, 196)";
-    oc.fillRect(0, 0, 512, 180);
+    const shoreLight = oc.createLinearGradient(0, 0, 0, 512);
+    shoreLight.addColorStop(0, "rgba(186, 214, 196, 0.2)");
+    shoreLight.addColorStop(0.55, "rgba(186, 214, 196, 0.06)");
+    shoreLight.addColorStop(1, "rgba(186, 214, 196, 0)");
+    oc.fillStyle = shoreLight;
+    oc.fillRect(0, 0, 512, 512);
     oc.globalAlpha = 1;
 
     shallowRamp = document.createElement("canvas");
@@ -702,6 +717,19 @@
     const zAbs = distance + z;
     return shoreAt(z) + 1.05 + Math.sin(zAbs * 0.92 + 2.1) * 0.26 + Math.sin(zAbs * 2.6) * 0.09;
   }
+  function fillShoreFade(x0, x1, y, hh, alpha, color) {
+    if (!(x1 > x0 + 1) || alpha < 0.01) return;
+    const fade = Math.min(46, Math.max(14, (x1 - x0) * 0.24));
+    const body = x1 - fade;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    if (body > x0) ctx.fillRect(x0, y, body - x0, hh);
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 0.5) / 5;
+      ctx.globalAlpha = alpha * (1 - t) * (1 - t);
+      ctx.fillRect(body + fade * i / 5, y, fade / 5 + 1, hh);
+    }
+  }
   function drawPhotoGround() {
     if (!ready("tex-sand") || !ready("tex-wetsand") || !ready("tex-ocean")) return false;
     buildShoreEdges();
@@ -711,7 +739,7 @@
     const drop = h * 0.86;
     const step = 2;
     const spread = Math.min(w * 0.48, h * 0.52);
-    for (let y = horizonY; y < h; y += step) {
+    for (let y = Math.ceil(horizonY); y < h; y += step) {
       const u = (y + step * 0.5 - horizonY) / drop;
       if (u < 0.04) continue;
       const z = FOCAL * (1 / u - 1);
@@ -734,17 +762,32 @@
       const seaImg = oceanTint || ocean;
       if (xRight > xSand0 && sandFade > 0.02) {
         ctx.globalAlpha = sandFade;
-        ctx.drawImage(sand, 0, srcY, 512, 4, Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step + 1);
+        ctx.drawImage(sand, 0, srcY, 512, 4, Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step);
         ctx.globalAlpha = sandFade * (1 - sandFade);
         ctx.fillStyle = horizonSand;
-        ctx.fillRect(Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step + 1);
+        ctx.fillRect(Math.max(0, xSand0), y, xRight - Math.max(0, xSand0), step);
       }
       if (xOff > 1 && seaFade > 0.015) {
+        const fade = Math.min(42, Math.max(12, xOff * 0.2));
+        const body = Math.max(0, xOff - fade);
         ctx.globalAlpha = seaFade;
-        ctx.drawImage(seaImg, 0, srcY, 512, 4, 0, y, xOff, step + 1);
-        ctx.globalAlpha = seaFade * (1 - seaFade) * 0.95;
-        ctx.fillStyle = horizonSea;
-        ctx.fillRect(0, y, xOff, step + 1);
+        if (body > 1) ctx.drawImage(seaImg, 0, srcY, 512 * body / xOff, 4, 0, y, body, step);
+        for (let i = 0; i < 5; i++) {
+          const t0 = i / 5;
+          ctx.globalAlpha = seaFade * (1 - t0) * (1 - t0);
+          ctx.drawImage(
+            seaImg,
+            512 * (body + fade * t0) / xOff,
+            srcY,
+            512 * fade / xOff / 5,
+            4,
+            body + fade * t0,
+            y,
+            fade / 5 + 1,
+            step
+          );
+        }
+        fillShoreFade(0, xOff, y, step, seaFade * (1 - seaFade) * 0.95, horizonSea);
         const gap = 0.62;
         const scroll = (distance * 0.28) % gap;
         for (let k = 0; k < 4; k++) {
@@ -754,14 +797,15 @@
           if (x1 < 2 || x0 > xOff) continue;
           ctx.globalAlpha = seaFade * 0.2;
           ctx.fillStyle = "rgb(198, 222, 210)";
-          ctx.fillRect(Math.max(0, x0), y, Math.min(xOff, x1) - Math.max(0, x0), step + 1);
+          ctx.fillRect(Math.max(0, x0), y, Math.min(xOff, x1) - Math.max(0, x0), step);
         }
         if (shallowRamp && xOff > 4) {
           ctx.globalAlpha = seaFade * 0.85;
-          ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step + 1);
+          ctx.drawImage(shallowRamp, 0, 0, 128, 4, 0, y, xOff, step);
         }
-        if (z > 2.2) {
-          const contrast = seaFade * (0.22 + 0.78 * Math.min(1, (y - horizonY) / (h * 0.16)));
+        const swell = smooth01((z - 0.85) / 3.1);
+        if (swell > 0.03) {
+          const contrast = seaFade * swell * (0.22 + 0.78 * Math.min(1, (y - horizonY) / (h * 0.22)));
           const flap = Math.sin(time * 1.5 + z * 0.33);
           const crest = 0.5 + 0.5 * Math.sin(z * 0.48 - time * (0.42 + far * 0.85) + flap);
           let alpha = 0;
@@ -771,22 +815,18 @@
             alpha = (0.32 - crest) * 1.7 * contrast * 0.85;
             tint = "rgb(12, 62, 68)";
           }
-          if (alpha > 0.03) {
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = tint;
-            ctx.fillRect(0, y, xOff, step + 1);
-          }
+          if (alpha > 0.02) fillShoreFade(0, xOff, y, step, alpha, tint);
         }
       }
       if (shoreEdge && xFeather1 > xSand0) {
         ctx.globalAlpha = Math.min(1, seaFade + 0.15);
         const edgeY = Math.min(80, (srcY * 0.15) | 0);
-        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, Math.max(0, xSand0), y, xFeather1 - Math.max(0, xSand0), step + 1);
+        ctx.drawImage(shoreEdge, 0, edgeY, 256, 8, Math.max(0, xSand0), y, xFeather1 - Math.max(0, xSand0), step);
       }
       if (sandEdge && xWet1 > xWet0 && sandFade > 0.02) {
         ctx.globalAlpha = sandFade * 0.8;
         const edgeY = Math.min(80, (srcY * 0.15) | 0);
-        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xWet0, y, xWet1 - xWet0, step + 1);
+        ctx.drawImage(sandEdge, 0, edgeY, 256, 8, xWet0, y, xWet1 - xWet0, step);
       }
     }
     ctx.globalAlpha = 1;
@@ -1136,61 +1176,6 @@
     ctx.restore();
     return true;
   }
-  function drawFace() {
-    const node = $("face");
-    if (!node) return;
-    node.hidden = mode === "menu";
-    if (node.hidden) return;
-    const c = node.getContext("2d");
-    const s = 72;
-    c.clearRect(0, 0, s, s);
-    c.fillStyle = "#f7f4ee";
-    c.beginPath();
-    c.arc(36, 40, 24, 0, Math.PI * 2);
-    c.fill();
-    const dead = mode === "over";
-    const happy = !dead && player.lootT > 0;
-    const jx = Math.sin(time * 9) * 2.2;
-    const jy = Math.cos(time * 7) * 1.6;
-    const eye = (cx, cy) => {
-      c.fillStyle = "#fff";
-      c.beginPath();
-      c.arc(cx, cy, 7, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = "#243044";
-      c.lineWidth = 1.4;
-      c.stroke();
-      if (dead) {
-        c.beginPath();
-        c.arc(cx, cy, 3.2, time * 6, time * 6 + 4);
-        c.stroke();
-        return;
-      }
-      c.fillStyle = "#1b1b1b";
-      c.beginPath();
-      c.arc(cx + jx, cy + jy, happy ? 2.2 : 3.1, 0, Math.PI * 2);
-      c.fill();
-    };
-    eye(27, 36);
-    eye(45, 36);
-    c.fillStyle = "#f2b434";
-    c.beginPath();
-    c.moveTo(36, 18);
-    c.lineTo(26, 34);
-    c.lineTo(46, 34);
-    c.fill();
-    c.fillStyle = "#e23b32";
-    c.beginPath();
-    c.arc(36, 28, 3, 0, Math.PI * 2);
-    c.fill();
-    if (happy) {
-      c.strokeStyle = "#243044";
-      c.lineWidth = 1.6;
-      c.beginPath();
-      c.arc(36, 44, 6, 0.2, Math.PI - 0.2);
-      c.stroke();
-    }
-  }
   function drawBird(x, y, z) {
     if (drawPhotoBird(x, y, z)) return;
     const sand = proj(x, 0, z);
@@ -1480,27 +1465,6 @@
     ctx.stroke();
   }
 
-  function drawWave(e) {
-    const x = waveX(e.z);
-    const foot = proj(x, 0, e.z);
-    const sc = Math.max(10, unit(foot.s));
-    const pulse = 0.72 + 0.28 * Math.sin(time * 6.2 + e.zAbs);
-    ctx.save();
-    for (let i = 0; i < 9; i++) {
-      const phase = time * (2.4 + (i % 3) * 0.35) + i * 1.7 + e.zAbs;
-      const spread = (i - 4) * sc * 0.12 + Math.sin(phase) * sc * 0.08;
-      const lift = sc * (0.16 + (i % 4) * 0.1) * pulse + Math.abs(Math.sin(phase)) * sc * 0.1;
-      const rx = sc * (0.16 + (i % 3) * 0.06) * pulse;
-      const ry = rx * (0.45 + 0.2 * Math.sin(phase * 1.3));
-      ctx.globalAlpha = 0.28 + (i % 3) * 0.1;
-      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.95)" : "rgba(176, 222, 216, 0.9)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), Math.sin(phase) * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
   function drawGolden(e) {
     const p = proj(e.x, 1.55 + Math.sin(time * 4 + e.zAbs) * 0.08, e.z);
     const sc = unit(p.s);
@@ -1564,15 +1528,48 @@
     ctx.restore();
     return true;
   }
+  const FLAP_FRAMES = ["gull-glide", "gull-glide", "gull-glide", "gull-up", "gull-glide", "gull-glide", "gull-down"];
+  const gullTint = {};
+  function darkerGull(name) {
+    if (gullTint[name]) return gullTint[name];
+    const src = art[name];
+    if (!src || !src.naturalWidth) return null;
+    const c = document.createElement("canvas");
+    c.width = src.naturalWidth;
+    c.height = src.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = "rgba(28, 40, 54, 0.4)";
+    g.fillRect(0, 0, c.width, c.height);
+    gullTint[name] = c;
+    return c;
+  }
+  function drawFlapGull(e) {
+    const phase = (Math.abs(Math.sin(e.zAbs * 2.7)) * FLAP_FRAMES.length) | 0;
+    const tick = (Math.floor(wingClock * 8) + phase) % FLAP_FRAMES.length;
+    const name = ready(FLAP_FRAMES[tick]) ? FLAP_FRAMES[tick] : "gull-glide";
+    if (!ready(name)) return false;
+    const img = darkerGull(name) || art[name];
+    const flight = proj(e.x, CRUISE + Math.sin(time * 1.5 + e.zAbs) * 0.05, e.z);
+    const dw = gullSpan() * flightScale(e.z);
+    const dh = dw * (img.height / img.width);
+    laneShadow(e.x, e.z);
+    ctx.drawImage(img, flight.sx - dw / 2, flight.sy - dh / 2, dw, dh);
+    return true;
+  }
   function drawRootedAir(e, name) {
     if (!ready(name)) return false;
     const img = art[name];
+    const box = spriteMetrics(img);
     const foot = proj(e.x, 0, e.z);
     const flight = proj(e.x, CRUISE, e.z);
-    const dh = Math.max(18, foot.sy - flight.sy);
-    const dw = dh * (img.naturalWidth / img.naturalHeight);
-    laneShadow(e.x, e.z);
-    ctx.drawImage(img, foot.sx - dw / 2, flight.sy, dw, dh);
+    const contentH = Math.max(1, box.bottom - box.top + 1);
+    const dhVis = Math.max(18, foot.sy - flight.sy);
+    const scale = dhVis / contentH;
+    const baseW = Math.max(6, (box.baseRight - box.baseLeft + 1) * scale);
+    groundShadow(foot.sx, foot.sy, baseW, 0.3);
+    ctx.drawImage(img, foot.sx - box.cx * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
   function drawFlag(e) {
@@ -1647,24 +1644,72 @@
     ctx.lineTo(p.sx + sc * 0.06, p.sy - sc * 0.12);
     ctx.fill();
   }
-  function drawSpray(e) {
-    const foot = proj(waveX(e.z), 0.02, e.z);
-    const sc = Math.max(14, unit(foot.s) * 1.35);
-    const pulse = 0.7 + 0.3 * Math.sin(time * 5.4 + e.zAbs);
-    ctx.save();
-    for (let i = 0; i < 8; i++) {
-      const phase = time * (2.1 + (i % 3) * 0.3) + i * 1.4 + e.zAbs;
-      const spread = (i - 3.5) * sc * 0.16 + Math.sin(phase) * sc * 0.06;
-      const lift = sc * (0.05 + (i % 3) * 0.045) * pulse;
-      const rx = sc * (0.18 + (i % 3) * 0.05) * pulse;
-      const ry = rx * (0.32 + 0.12 * Math.sin(phase));
-      ctx.globalAlpha = 0.16 + (i % 3) * 0.06;
-      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.9)" : "rgba(170, 220, 214, 0.75)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx + spread, foot.sy - lift, rx, Math.max(2, ry), 0, 0, Math.PI * 2);
-      ctx.fill();
+  const spriteBox = new WeakMap();
+  function spriteMetrics(img) {
+    const cached = spriteBox.get(img);
+    if (cached) return cached;
+    const w0 = img.naturalWidth;
+    const h0 = img.naturalHeight;
+    const c = document.createElement("canvas");
+    c.width = w0;
+    c.height = h0;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, w0, h0).data;
+    let top = h0;
+    let bottom = -1;
+    let left = w0;
+    let right = -1;
+    for (let y = 0; y < h0; y++) {
+      for (let x = 0; x < w0; x++) {
+        if (data[(y * w0 + x) * 4 + 3] > 48) {
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+          if (x < left) left = x;
+          if (x > right) right = x;
+        }
+      }
     }
-    ctx.restore();
+    if (bottom < 0) {
+      top = 0;
+      bottom = h0 - 1;
+      left = 0;
+      right = w0 - 1;
+    }
+    const band = Math.max(2, Math.round((bottom - top) * 0.07));
+    let baseLeft = w0;
+    let baseRight = -1;
+    for (let y = Math.max(top, bottom - band); y <= bottom; y++) {
+      for (let x = 0; x < w0; x++) {
+        if (data[(y * w0 + x) * 4 + 3] > 48) {
+          if (x < baseLeft) baseLeft = x;
+          if (x > baseRight) baseRight = x;
+        }
+      }
+    }
+    if (baseRight < 0) {
+      baseLeft = left;
+      baseRight = right;
+    }
+    const box = {
+      w: w0,
+      h: h0,
+      top,
+      bottom,
+      cx: (baseLeft + baseRight) / 2,
+      baseLeft,
+      baseRight,
+    };
+    spriteBox.set(img, box);
+    return box;
+  }
+  function groundShadow(sx, sy, baseW, alpha) {
+    const ox = Math.max(2, baseW * 0.14);
+    const oy = Math.max(1.5, baseW * 0.07);
+    ctx.fillStyle = `rgba(40, 28, 16, ${alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(sx + ox, sy + oy, Math.max(5, baseW * 0.7), Math.max(2, baseW * 0.13), 0.2, 0, Math.PI * 2);
+    ctx.fill();
   }
   function drawCutout(e, name, opt) {
     if (!ready(name)) return false;
@@ -1673,32 +1718,33 @@
     const bobY = opt.bobY || 0;
     const air = opt.air || 0;
     const p = proj(e.x + bobX, air + bobY, e.z);
-    const dh = unit(p.s) * opt.h;
-    const dw = dh * (img.naturalWidth / img.naturalHeight);
-    const foot = proj(e.x + bobX, 0, e.z);
-    if (opt.contact) {
-      ctx.fillStyle = "rgba(40, 28, 16, 0.1)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx, foot.sy - dh * 0.42, dw * 0.4, Math.max(2, dh * 0.2), 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (opt.shadow) {
-      ctx.fillStyle = "rgba(40, 28, 16, 0.26)";
-      ctx.beginPath();
-      ctx.ellipse(foot.sx, foot.sy, dw * 0.36, Math.max(3, dh * 0.065), 0, 0, Math.PI * 2);
-      ctx.fill();
+    if (air) {
+      const dh = unit(p.s) * opt.h;
+      const dw = dh * (img.naturalWidth / img.naturalHeight);
+      ctx.save();
+      ctx.translate(p.sx, p.sy);
+      if (opt.spin) ctx.rotate(opt.spin);
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+      return true;
     }
-    ctx.save();
-    ctx.translate(opt.air ? p.sx : foot.sx, opt.air ? p.sy : foot.sy);
-    if (opt.spin) ctx.rotate(opt.spin);
-    if (opt.air) ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-    else ctx.drawImage(img, -dw / 2, -dh, dw, dh);
-    ctx.restore();
+    const box = spriteMetrics(img);
+    const contentH = Math.max(1, box.bottom - box.top + 1);
+    const foot = proj(e.x + bobX, 0, e.z);
+    const dhVis = unit(foot.s) * opt.h;
+    const scale = dhVis / contentH;
+    const baseW = Math.max(6, (box.baseRight - box.baseLeft + 1) * scale);
+    if (opt.shadow || opt.contact) groundShadow(foot.sx, foot.sy, baseW, opt.contact ? 0.16 : 0.3);
+    ctx.drawImage(img, foot.sx - box.cx * scale, foot.sy - box.bottom * scale, box.w * scale, box.h * scale);
     return true;
   }
   function drawEntity(e) {
     const crabBob = Math.sin(time * 7 + e.zAbs) * 0.12;
-    if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.62, shadow: true, bobX: crabBob })) return;
-    if (e.kind === "fries" && drawCutout(e, "person-fries", { h: 1.45, shadow: true })) return;
+    if (e.kind === "crab" && drawCutout(e, "crab", { h: 0.93, shadow: true, bobX: crabBob })) return;
+    if (e.kind === "fries") {
+      if (!e.sprite) e.sprite = chipSprite();
+      if (e.sprite && drawCutout(e, e.sprite, { h: PERSON_H, shadow: true })) return;
+    }
     if (e.kind === "kite") {
       const bobY = Math.sin(time * 1.3 + e.zAbs) * 0.06;
       const flight = proj(e.x, CRUISE + bobY, e.z);
@@ -1714,22 +1760,23 @@
     if ((e.kind === "ball" || e.kind === "frisbee") && drawAirPhoto(e, "beach-ball", 0.58, Math.sin(time * 2 + e.zAbs) * 0.05, time * 0.6 + e.zAbs)) return;
     if (e.kind === "flag" && drawRootedAir(e, "flag")) return;
     if ((e.kind === "towel" || e.kind === "deco-towel") && drawCutout(e, "beach-towel", { h: 0.78, contact: true })) return;
-    if (e.kind === "tower" && drawRootedAir(e, "lifeguard-tower")) return;
-    if (e.kind === "gull" && drawAirPhoto(e, "gull-other", 1, Math.sin(time * 1.5 + e.zAbs) * 0.06, 0, Math.sin(time * 0.8 + e.zAbs) * 0.06)) return;
+    if (e.kind === "tower" && drawCutout(e, "lifeguard-tower", { h: PERSON_H * 2.75, shadow: true })) return;
+    if (e.kind === "gull" && drawFlapGull(e)) return;
     if (e.kind === "crab") drawCrab(e);
-    else if (e.kind === "fries" || e.kind === "head" || e.kind === "squirt") drawPerson(e);
+    else if (e.kind === "fries" || e.kind === "squirt") drawPerson(e);
     else if (e.kind === "golden") drawGolden(e);
+    else if (e.kind === "castle" && drawCutout(e, "sand-castle", { h: PERSON_H * 0.4, shadow: true })) return;
     else if (e.kind === "castle") drawCastle(e);
     else if (e.kind === "bucket") drawBucket(e);
-    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: 1.05, shadow: true })) return;
+    else if (e.kind === "chair" && drawCutout(e, "beach-chair", { h: PERSON_H * 0.5, shadow: true })) return;
+    else if (e.kind === "tent" && drawCutout(e, "beach-tent", { h: PERSON_H * 1.1, shadow: true })) return;
+    else if ((e.kind === "umbrella" || e.kind === "deco-brolly") && drawCutout(e, "sun-umbrella", { h: PERSON_H * 1.3, shadow: true })) return;
     else if (e.kind === "umbrella" || e.kind === "deco-brolly") drawUmbrella(e);
     else if (e.kind === "frisbee" || e.kind === "ball") drawBall(e);
     else if (e.kind === "kite") drawKite(e);
     else if (e.kind === "flag") drawFlag(e);
     else if (e.kind === "drone") drawDrone(e);
     else if (e.kind === "gull") drawOtherGull(e);
-    else if (e.kind === "spray") drawSpray(e);
-    else if (e.kind === "wave") drawWave(e);
   }
 
   function fillDeco() {
@@ -1791,7 +1838,6 @@
       ctx.fillStyle = "#e25b3a";
       ctx.fillText("skraw", squawk.sx, squawk.sy);
     }
-    drawFace();
     if (player.magnet > 0 && mode === "play") {
       ctx.fillStyle = "rgba(240, 180, 41, 0.18)";
       ctx.beginPath();
