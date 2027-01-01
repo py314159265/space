@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Coastline</title>
+  <meta name="description" content="An arcade race along a sunset seafront. Three laps, a pack of rivals, and nitro saved for the straight.">
+  <meta name="theme-color" content="#1a120e">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="view" aria-label="Coastline race view"></canvas>
+
+  <div id="hud" hidden>
+    <div class="hud-top">
+      <div>
+        <p class="hud-kicker">Position</p>
+        <p id="place" class="hud-big">1 / 7</p>
+      </div>
+      <div>
+        <p class="hud-kicker">Lap</p>
+        <p id="lap" class="hud-big">1 / 3</p>
+      </div>
+      <div>
+        <p class="hud-kicker">Time</p>
+        <p id="clock" class="hud-big">0:00.00</p>
+      </div>
+    </div>
+    <canvas id="map" width="168" height="168" aria-label="Minimap"></canvas>
+    <div class="hud-bottom">
+      <p id="speed">0</p>
+      <p class="unit">km/h</p>
+      <div class="nitro"><i id="nitro"></i></div>
+      <p id="best" class="bestline">Best lap —</p>
+    </div>
+    <p id="count" class="count" hidden></p>
+  </div>
+
+  <div id="touch" hidden>
+    <button type="button" data-hold="left" aria-label="Steer left">◀</button>
+    <button type="button" data-hold="right" aria-label="Steer right">▶</button>
+    <button type="button" data-hold="brake" aria-label="Brake">Brake</button>
+    <button type="button" data-hold="gas" aria-label="Throttle">Gas</button>
+    <button type="button" data-hold="nitro" aria-label="Nitro">Nitro</button>
+    <button type="button" data-hold="drift" aria-label="Handbrake">Drift</button>
+  </div>
+
+  <section id="title" class="panel">
+    <p class="kicker">Sunset circuit</p>
+    <h1>Coastline</h1>
+    <p class="lede">Three laps of the seafront. Draft the pack, drift the corners, and spend the nitro on the boulevard.</p>
+    <button type="button" id="start" class="go">Start race</button>
+    <div class="row">
+      <button type="button" id="quality" class="ghost">Quality: high</button>
+      <button type="button" id="sound" class="ghost">Sound on</button>
+      <button type="button" id="music" class="ghost">Music off</button>
+    </div>
+    <p class="hint">Arrows or WASD to drive. Shift is nitro. Space is the handbrake.</p>
+    <p class="hint"><a href="CREDITS.txt">Credits and licenses</a></p>
+    <p id="best-title" class="hint"></p>
+  </section>
+
+  <section id="results" class="panel" hidden>
+    <p class="kicker">Finish</p>
+    <h1 id="result-place">1st</h1>
+    <p id="result-time" class="lede"></p>
+    <ol id="board"></ol>
+    <button type="button" id="again" class="go">Race again</button>
+  </section>
+
+  <p id="load" class="load">Laying the seafront…</p>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

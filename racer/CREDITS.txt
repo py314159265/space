@@ -1,0 +1,43 @@
+Coastline credits
+
+Original game, track, cars, palms, buildings, street lights, and synthesized audio
+by the Coastline authors. No third-party car models or music files are included.
+
+three.js r170
+  MIT License
+  Copyright 2010-2024 Three.js Authors
+  https://threejs.org
+  Vendored files: vendor/three.module.js and vendor/addons/
+  Addons used: RGBELoader, Sky, EffectComposer, RenderPass, UnrealBloomPass,
+  OutputPass, and the shader files those passes import.
+  Sky is based on the Preetham daylight model, as noted in the addon source.
+
+Poly Haven, CC0 1.0
+  https://polyhaven.com
+  https://creativecommons.org/publicdomain/zero/1.0/
+  These assets are CC0. Credit is given here anyway.
+
+  Asphalt 02, by Rob Tuytel
+    https://polyhaven.com/a/asphalt_02
+    assets/tex/asphalt_diff.jpg, asphalt_nor.jpg, asphalt_rough.jpg, asphalt_ao.jpg
+
+  Coast Sand 01, by Rob Tuytel
+    https://polyhaven.com/a/coast_sand_01
+    assets/tex/sand_diff.jpg, sand_nor.jpg, sand_rough.jpg, sand_ao.jpg
+
+  Concrete, by Rob Tuytel
+    https://polyhaven.com/a/concrete
+    assets/tex/concrete_diff.jpg, concrete_nor.jpg, concrete_rough.jpg, concrete_ao.jpg
+
+  Aerial Rocks 02, by Rob Tuytel
+    https://polyhaven.com/a/aerial_rocks_02
+    assets/tex/rock_diff.jpg, rock_nor.jpg, rock_rough.jpg, rock_ao.jpg
+
+  Venice Sunset HDRI, by Greg Zaal
+    https://polyhaven.com/a/venice_sunset
+    assets/hdr/venice_sunset_1k.hdr
+    Used for image-based lighting only. The visible sky is the three.js physical sky.
+
+Audio
+  Engine tone, tire squeal, nitro whoosh, crowd bed, and the optional music loop
+  are generated in the browser with the Web Audio API. No speech synthesis is used.
