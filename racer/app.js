@@ -17,7 +17,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102d";
+const STAMP = "20270102g";
 
 const canvas = document.getElementById("view");
 const $ = (id) => document.getElementById(id);
@@ -30,7 +30,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xc4b49a, 0.00009);
+scene.fog = new THREE.FogExp2(0xd2b48a, 0.00011);
 const camera = new THREE.PerspectiveCamera(58, 1, 0.55, 14000);
 
 const keys = new Set();
@@ -61,7 +61,7 @@ let waterMat = null;
 let palmSwayMats = [];
 let carTemplates = [];
 let envMap = null;
-let skyYaw = 2.55;
+let skyYaw = -0.18;
 let skyDome = null;
 let speedBlur = null;
 let csm = null;
@@ -920,33 +920,9 @@ function makeDomeGeometry(radius, height, seed, segs) {
 }
 
 function makeTreeCardTexture() {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 256;
-  const g = c.getContext("2d");
-  g.clearRect(0, 0, 128, 256);
-  g.fillStyle = "#4a321c";
-  g.fillRect(60, 168, 8, 84);
-  const blobs = [
-    [64, 132, 42, "#1a4a22"],
-    [38, 112, 28, "#245c28"],
-    [90, 108, 26, "#1e5224"],
-    [64, 88, 34, "#2d6a30"],
-    [46, 70, 22, "#3a7a36"],
-    [84, 66, 20, "#2a6430"],
-    [64, 48, 18, "#468844"],
-    [52, 96, 16, "#163e1c"],
-    [78, 90, 15, "#1b4820"],
-  ];
-  for (const [x, y, r, col] of blobs) {
-    g.fillStyle = col;
-    g.beginPath();
-    g.ellipse(x, y, r, r * 0.78, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.TextureLoader().load(asset("assets/tex/tree_card.webp"));
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
+  tex.anisotropy = quality === "high" ? 4 : 1;
   return tex;
 }
 
@@ -1007,37 +983,39 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 nGeo = normalize(vNrm);
         vec3 w = pow(abs(nGeo), vec3(5.0));
         w /= max(w.x + w.y + w.z, 0.0001);
-        vec3 rockTex = triplanar(rockMap, vPos, w, 0.011);
-        vec3 rockTexB = triplanar(rockMap, vPos + vec3(17.0, 9.0, 13.0), w, 0.0045);
-        vec3 aerialTex = triplanar(aerialMap, vPos, w, 0.016);
+        vec3 rockTex = triplanar(rockMap, vPos, w, 0.028);
+        vec3 rockTexB = triplanar(rockMap, vPos + vec3(17.0, 9.0, 13.0), w, 0.013);
+        vec3 aerialTex = triplanar(aerialMap, vPos, w, 0.022);
         vec3 nTex = triplanar(rockNor, vPos, w, 0.042) * 2.0 - 1.0;
         vec3 nAir = triplanar(aerialNor, vPos, w, 0.022) * 2.0 - 1.0;
         vec3 n = normalize(nGeo + vec3(nTex.x, nTex.z, nTex.y) * 1.7 + vec3(nAir.x, 0.0, nAir.z) * 0.85);
         float rough = triplanar(rockRough, vPos, w, 0.034).g;
         float slope = clamp(1.0 - nGeo.y, 0.0, 1.0);
         float elev = vPos.y;
-        vec3 photoRock = mix(rockTex, rockTexB, 0.42);
-        float rockLuma = dot(photoRock, vec3(0.30, 0.50, 0.20));
-        photoRock = mix(photoRock, vec3(rockLuma) * vec3(0.86, 0.88, 0.90), 0.38);
-        photoRock *= vec3(0.92, 0.93, 0.94);
+        vec3 photoRock = mix(rockTex, aerialTex, 0.34);
+        photoRock = mix(photoRock, rockTexB, 0.30);
+        float rockGray = dot(photoRock, vec3(0.30, 0.52, 0.18));
+        photoRock = mix(photoRock, vec3(rockGray), 0.42);
+        photoRock *= vec3(0.96, 0.98, 1.00);
         float crack = smoothstep(0.18, 0.72, abs(nTex.x) + abs(nTex.y));
-        photoRock *= 1.0 - crack * 0.16;
-        float rockMask = smoothstep(0.34, 0.68, slope);
-        rockMask = max(rockMask, smoothstep(560.0, 820.0, elev));
-        vec3 grassTex = texture2D(grassMap, vPos.xz * 0.028).rgb;
-        vec3 forestTex = triplanar(aerialMap, vPos, w, 0.018);
-        vec3 foliage = mix(grassTex, forestTex, 0.62);
-        foliage *= vec3(0.55, 0.78, 0.42);
+        photoRock *= 1.0 - crack * 0.24;
+        float rockMask = smoothstep(0.50, 0.80, slope);
+        rockMask = max(rockMask, smoothstep(820.0, 1060.0, elev));
+        vec3 grassTex = texture2D(grassMap, vPos.xz * 0.034).rgb;
+        vec3 forestTex = triplanar(aerialMap, vPos, w, 0.024);
+        vec3 foliage = mix(grassTex, forestTex, 0.42);
+        foliage *= vec3(0.70, 0.92, 0.52);
+        foliage = mix(foliage, vec3(0.12, 0.32, 0.10), 0.12);
         vec3 albedo = mix(foliage, photoRock, clamp(rockMask, 0.0, 1.0));
         float ndl = max(dot(n, normalize(uSun)), 0.0);
-        float wrap = ndl * 0.72 + 0.16;
-        float hemi = n.y * 0.22 + 0.28;
+        float wrap = ndl * 0.78 + 0.18;
+        float hemi = n.y * 0.24 + 0.30;
         float spec = pow(max(dot(reflect(-normalize(uSun), n), normalize(cameraPosition - vPos)), 0.0), mix(14.0, 42.0, 1.0 - rough));
-        vec3 col = albedo * (vec3(0.55, 0.60, 0.66) * hemi + vec3(1.22, 1.02, 0.78) * wrap);
-        col += uSunColor * spec * 0.08 * rockMask;
+        vec3 col = albedo * (vec3(0.62, 0.64, 0.68) * hemi + vec3(1.28, 1.06, 0.78) * wrap);
+        col += uSunColor * spec * 0.10 * rockMask;
         float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        float haze = smoothstep(1100.0, 2800.0, vFogDepth);
-        col = mix(col, fogColor, clamp(fogFactor * 0.18 + haze * 0.28, 0.0, 0.42));
+        float haze = smoothstep(900.0, 2600.0, vFogDepth);
+        col = mix(col, fogColor, clamp(fogFactor * 0.16 + haze * 0.34, 0.0, 0.48));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -1101,15 +1079,15 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   const group = new THREE.Group();
   group.add(mesh);
 
-  const impostorMat = new THREE.MeshStandardMaterial({
-    map: makeTreeCardTexture(), alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.92, color: 0x7f9a58,
+  const impostorMat = new THREE.MeshLambertMaterial({
+    map: makeTreeCardTexture(), alphaTest: 0.28, side: THREE.DoubleSide, color: 0xf2ffe4, emissive: 0x1a3010,
   });
-  const cardA = new THREE.PlaneGeometry(22, 34);
-  cardA.translate(0, 16.2, 0);
+  const cardA = new THREE.PlaneGeometry(16, 20);
+  cardA.translate(0, 9.4, 0);
   const cardB = cardA.clone();
   cardB.rotateY(Math.PI / 2);
   const card = mergeGeometries([cardA, cardB]);
-  const count = quality === "high" ? 4200 : 900;
+  const count = quality === "high" ? 7800 : 1600;
   const trees = new THREE.InstancedMesh(card, impostorMat, count);
   const dummy = new THREE.Object3D();
   let placed = 0;
@@ -1117,10 +1095,10 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
     const u = hash(i * 3.1);
     const v = hash(i * 7.7 + 2.2);
     const h = sampleH(u, v);
-    if (h < 0.08 || h > 0.52) continue;
+    if (h < 0.05 || h > 0.62) continue;
     const hx = sampleH(Math.min(1, u + 0.012), v) - sampleH(Math.max(0, u - 0.012), v);
     const hz = sampleH(u, Math.min(1, v + 0.012)) - sampleH(u, Math.max(0, v - 0.012));
-    if (Math.hypot(hx, hz) > 0.11) continue;
+    if (Math.hypot(hx, hz) > 0.16) continue;
     const edge = Math.min(u, 1 - u, v, 1 - v);
     if (edge < 0.12) continue;
     const x = mesh.position.x + (u - 0.5) * width;
@@ -1128,7 +1106,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
     const y = mesh.position.y + heightAt(h, 1);
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, hash(i) * Math.PI * 2, 0);
-    dummy.scale.setScalar(0.75 + hash(i + 9) * 0.9);
+    dummy.scale.setScalar(1.05 + hash(i + 9) * 1.35);
     dummy.updateMatrix();
     trees.setMatrixAt(placed++, dummy.matrix);
   }
@@ -1329,11 +1307,13 @@ function makeSunsetSky(hdr) {
       void main() {
         vec3 dir = normalize(vDir);
         vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
-        float lum = dot(hdr, vec3(0.30, 0.50, 0.20));
-        vec3 col = hdr * 0.20;
-        col *= vec3(1.06, 0.98, 0.88);
-        float horizon = 1.0 - smoothstep(-0.04, 0.22, dir.y);
-        col = mix(col, col * vec3(1.08, 0.96, 0.82), horizon * 0.18);
+        vec3 col = vec3(1.0) - exp(-hdr * 0.52);
+        col *= vec3(1.24, 1.00, 0.70);
+        col.b *= 0.82;
+        float horizon = 1.0 - smoothstep(-0.06, 0.38, dir.y);
+        col = mix(col, vec3(0.98, 0.70, 0.38), horizon * 0.30);
+        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 14.0);
+        col += vec3(1.0, 0.68, 0.32) * sunGlow * 0.22;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
         col += (dither - 0.5) * 0.0016;
         gl_FragColor = vec4(col, 1.0);
@@ -1413,14 +1393,14 @@ function makePhotoWater(normalMap) {
     waterNormals: normalMap,
     sunDirection: sunDir.clone().normalize(),
     sunColor: 0xffe0b0,
-    waterColor: 0x1aa8a4,
-    distortionScale: 4.8,
+    waterColor: 0x149e9a,
+    distortionScale: 4.6,
     fog: false,
     side: THREE.DoubleSide,
   });
   water.rotation.x = -Math.PI / 2;
   water.material.side = THREE.DoubleSide;
-  water.material.uniforms.size.value = 1.35;
+  water.material.uniforms.size.value = 1.85;
   water.material.vertexShader = water.material.vertexShader
     .replace("varying vec4 worldPosition;", "varying vec4 worldPosition;\nvarying float vShore;\nattribute float shore;")
     .replace("worldPosition = mirrorCoord.xyzw;", "worldPosition = mirrorCoord.xyzw;\nvShore = shore;");
@@ -1429,14 +1409,14 @@ function makePhotoWater(normalMap) {
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
-     vec3 shallowCol = vec3(0.16, 0.72, 0.66);
-     vec3 deepCol = vec3(0.03, 0.18, 0.28);
-     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 0.55));
-     float foamBand = smoothstep(0.55, 0.96, shore);
-     float foam = foamBand * (0.35 + 0.65 * abs(noise.x));
-     vec3 outgoingLight = mix(albedo, depthCol, 0.50);
-     outgoingLight += specularLight * 0.85;
-     outgoingLight = mix(outgoingLight, vec3(0.90, 0.96, 0.95), clamp(foam, 0.0, 0.55));`,
+     vec3 shallowCol = vec3(0.10, 0.78, 0.72);
+     vec3 deepCol = vec3(0.015, 0.12, 0.24);
+     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 0.48));
+     float foamBand = smoothstep(0.48, 0.94, shore);
+     float foam = foamBand * (0.40 + 0.60 * abs(noise.x));
+     vec3 outgoingLight = mix(albedo, depthCol, 0.72);
+     outgoingLight += specularLight * 2.15;
+     outgoingLight = mix(outgoingLight, vec3(0.92, 0.97, 0.96), clamp(foam, 0.0, 0.62));`,
     );
   water.material.needsUpdate = true;
   oceanWater = water;
@@ -1947,7 +1927,7 @@ async function buildWorld() {
     forestDiff, forestNor, forestArm,
     grassDiff, grassNor, grassArm,
     pavementDiff, pavementNor, pavementArm,
-    waterNor, barkDiff, tirewear, bushTex, demTex,
+    waterNor, barkDiff, mosaicDiff, tirewear, bushTex, demTex,
     aerialDiff, aerialNor, aerialArm,
     facadeA, facadeANor, facadeARough, facadeAEmit,
     facadeB, facadeBNor, facadeBRough, facadeBEmit,
@@ -1977,6 +1957,7 @@ async function buildWorld() {
     loadKtx(`${texRoot}/pavement_arm.ktx2`, false),
     loadKtx(`${texRoot}/water_nor.ktx2`, false),
     loadKtx(`${texRoot}/bark_diff.ktx2`, true),
+    loadKtx(`${texRoot}/mosaic_diff.ktx2`, true),
     loadTexture("assets/tex/tirewear.webp", true),
     loadTexture("assets/tex/bush.webp", true),
     loadTexture("assets/terrain/rio_sugarloaf_dem.png", false),
@@ -2028,9 +2009,9 @@ async function buildWorld() {
   const coconutParts = collectPalmParts(coconut.scene);
   const royalParts = collectPalmParts(royal.scene);
 
-  // Qwantani sunset sun, rotated so the low sun sits over the ocean
-  // and rakes warm light across the boulevard.
-  skyYaw = 2.55;
+  // Qwantani sunset sun, rotated so the low sun sits in the title
+  // and seafront views and rakes warm light across the boulevard.
+  skyYaw = -0.18;
   scene.environmentRotation.y = skyYaw;
   scene.environmentIntensity = 1.08;
   if (skyDome) skyDome.material.uniforms.uYaw.value = skyYaw;
@@ -2052,7 +2033,11 @@ async function buildWorld() {
   const wearMesh = ribbon(-3.6, 3.6, 0.038, wear, 1);
   scene.add(wearMesh);
 
-  const walk = pbrArm(pavementDiff, pavementNor, pavementArm, 2.4, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.38 });
+  mosaicDiff.wrapS = mosaicDiff.wrapT = THREE.RepeatWrapping;
+  const walk = new THREE.MeshStandardMaterial({
+    map: mosaicDiff, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42,
+  });
+  photoMats.push(walk);
   scene.add(promenade(ROAD_HALF, ROAD_HALF + 3.6, 0.12, walk));
   scene.add(promenade(-(ROAD_HALF + 4.4), -ROAD_HALF, 0.12, walk));
 
@@ -2115,7 +2100,7 @@ async function buildWorld() {
     palmSpots.push({
       p: s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 7.6)),
       yaw: i * 0.73,
-      scale: royalHere ? 0.88 + hash(i) * 0.16 : 1.02 + hash(i) * 0.28,
+      scale: royalHere ? 0.92 + hash(i) * 0.16 : 1.06 + hash(i) * 0.26,
       kind: royalHere ? "royal" : "coconut",
     });
     if (quality === "high" && i % (palmStride * 2) === 0) {
@@ -2278,9 +2263,9 @@ async function buildWorld() {
     luminanceSmoothing: 0.18,
     mipmapBlur: true,
   }));
-  effects.push(new HueSaturationEffect({ hue: 0.015, saturation: 0.06 }));
-  effects.push(new BrightnessContrastEffect({ brightness: -0.01, contrast: 0.1 }));
-  effects.push(new VignetteEffect({ offset: 0.34, darkness: 0.34 }));
+  effects.push(new HueSaturationEffect({ hue: -0.04, saturation: 0.16 }));
+  effects.push(new BrightnessContrastEffect({ brightness: 0.02, contrast: 0.10 }));
+  effects.push(new VignetteEffect({ offset: 0.32, darkness: 0.30 }));
   effects.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
   if (quality === "high") effects.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
   composer.addPass(new EffectPass(camera, ...effects));
@@ -2377,6 +2362,7 @@ async function upgradeHighResTextures() {
     "facade_a_diff", "facade_b_diff", "facade_c_diff", "facade_d_diff",
     "aerial_diff",
     "bark_diff",
+    "mosaic_diff",
   ];
   try {
     const loaded = {};
@@ -2713,8 +2699,8 @@ function updateCamera(dt) {
   }
   if (mode === "title") {
     const t = performance.now() * 0.00004;
-    camera.position.set(-142.0 + Math.sin(t) * 0.35, 26.0, 18.0 + Math.cos(t) * 0.28);
-    camera.lookAt(360.0, 52.0, 520.0);
+    camera.position.set(-118.0 + Math.sin(t) * 0.35, 18.5, 8.0 + Math.cos(t) * 0.28);
+    camera.lookAt(280.0, 38.0, 430.0);
     followSun(0, 20);
     return;
   }
@@ -2725,7 +2711,7 @@ function updateCamera(dt) {
     camera.position.set(car.x - fx * 13.8 - side.x * 1.8, 2.72, car.z - fz * 13.8 - side.z * 1.8);
     keepCameraClear(camera.position);
     applyCameraNear();
-    camera.lookAt(car.x + fx * 30 + side.x * 7.5, 9.0, car.z + fz * 30 + side.z * 7.5);
+    camera.lookAt(car.x + fx * 28 + side.x * 10.5, 2.35, car.z + fz * 28 + side.z * 10.5);
     followSun(car.x, car.z);
     return;
   }
@@ -2750,7 +2736,7 @@ function updateCamera(dt) {
   camera.position.lerp(want, 1 - Math.pow(0.0008, dt));
   keepCameraClear(camera.position);
   applyCameraNear();
-  camera.lookAt(car.x + fx * 24 - side.x * 3.2, 3.4, car.z + fz * 24 - side.z * 3.2);
+  camera.lookAt(car.x + fx * 24 + side.x * 1.4, 3.8, car.z + fz * 24 + side.z * 1.4);
   followSun(car.x, car.z);
 }
 

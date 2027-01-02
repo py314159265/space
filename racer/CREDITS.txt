@@ -92,7 +92,6 @@ Poly Haven, CC0 1.0
   Checkered Pavement Tiles, by Amal Kumar
     https://polyhaven.com/a/checkered_pavement_tiles
     pavement_diff, pavement_nor, pavement_arm
-    Used for the promenade in place of a drawn mosaic.
 
   Coast Sand 01, by Rob Tuytel
     https://polyhaven.com/a/coast_sand_01
@@ -113,7 +112,16 @@ Poly Haven, CC0 1.0
 
   Bark Platanus, by Dimitrios Savva
     https://polyhaven.com/a/bark_platanus
-    bark_diff, used on palm trunks
+    bark_diff
+
+  Palm Tree Bark
+    https://polyhaven.com/a/palm_tree_bark
+    Used on the photo palm trunks.
+
+  Island Tree 02, scanning by Rob Tuytel, modeling by Rico Cilliers
+    https://polyhaven.com/a/island_tree_02
+    assets/tex/tree_card.webp is a rendered impostor of this model,
+    used for the mountain forest.
 
   Qwantani Sunset (Pure Sky), photography by Greg Zaal,
   processing by Jarod Guest
@@ -188,6 +196,10 @@ Rio elevation
   Changes: decoded to a heightmap, cropped to the coastal mountains,
   edge-faded, and sharpened for the game mesh.
 
+Copacabana promenade mosaic
+  assets/tex/mosaic.webp, stored as mosaic_diff KTX2, is a black-and-white
+  wave pavement drawn for this game from the Copacabana sidewalk pattern.
+
 Coconut Palm
   "Coconut Palm" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
   Creative Commons Attribution 4.0 International
@@ -215,6 +227,7 @@ Animated Human
 
 Generated maps and props
   assets/tex/bush.webp and tirewear.webp were drawn for this game.
+  assets/tex/mosaic.webp is the Copacabana wave pavement drawn for this game.
   assets/tex/facade_a_emit.webp, facade_b_emit.webp, facade_c_emit.webp,
   and facade_d_emit.webp were drawn from the ambientCG facade color maps.
   assets/models/cc0/kiosk.glb, bike_rack.glb, parasol.glb, and
