@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102x";
+const STAMP = "20270102y";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1436,19 +1436,19 @@ function makePhotoWater(normalMap) {
     sunDirection: sunDir.clone().normalize(),
     sunColor: 0xffe0b0,
     waterColor: 0x03182c,
-    distortionScale: 0.48,
+    distortionScale: 1.15,
     fog: false,
     side: THREE.DoubleSide,
   });
   water.rotation.x = -Math.PI / 2;
   water.material.side = THREE.DoubleSide;
-  water.material.uniforms.size.value = 0.18;
+  water.material.uniforms.size.value = 0.46;
   water.material.vertexShader = water.material.vertexShader
     .replace("varying vec4 worldPosition;", "varying vec4 worldPosition;\nvarying float vShore;\nattribute float shore;")
     .replace("worldPosition = mirrorCoord.xyzw;", "worldPosition = mirrorCoord.xyzw;\nvShore = shore;");
   water.material.fragmentShader = water.material.fragmentShader
     .replace("varying vec4 worldPosition;", "varying vec4 worldPosition;\nvarying float vShore;")
-    .replace("float rf0 = 0.3;", "float rf0 = 0.10;")
+    .replace("float rf0 = 0.3;", "float rf0 = 0.04;")
     .replace(
       "( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )",
       "( vec3( 0.02 ) + reflectionSample * 0.78 + reflectionSample * specularLight )",
@@ -1456,15 +1456,16 @@ function makePhotoWater(normalMap) {
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
-     vec3 shallowCol = vec3(0.02, 0.09, 0.16);
-     vec3 deepCol = vec3(0.006, 0.028, 0.08);
+     vec3 shallowCol = vec3(0.03, 0.12, 0.20);
+     vec3 deepCol = vec3(0.008, 0.045, 0.11);
      vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.15));
-     float foamBand = smoothstep(0.62, 0.94, shore);
-     float foam = foamBand * (0.42 + 0.58 * abs(noise.x));
-     vec3 outgoingLight = mix(depthCol, albedo, 0.28);
-     outgoingLight = mix(outgoingLight, reflectionSample * vec3(0.72, 0.82, 0.92), 0.38);
-     outgoingLight += specularLight * vec3(1.0, 0.86, 0.62) * 0.62;
-     outgoingLight = mix(outgoingLight, vec3(0.88, 0.90, 0.88), clamp(foam, 0.0, 0.84));`,
+     float foamBand = smoothstep(0.68, 0.96, shore);
+     float foam = foamBand * (0.38 + 0.62 * abs(noise.x));
+     float fres = pow(1.0 - max(dot(normalize(eye - worldPosition.xyz), surfaceNormal), 0.0), 2.4);
+     vec3 refl = reflectionSample * vec3(0.42, 0.58, 0.78);
+     vec3 outgoingLight = mix(depthCol, refl, 0.16 + fres * 0.34);
+     outgoingLight += specularLight * vec3(1.0, 0.86, 0.62) * 0.48;
+     outgoingLight = mix(outgoingLight, vec3(0.86, 0.89, 0.88), clamp(foam, 0.0, 0.80));`,
     );
   water.material.needsUpdate = true;
   oceanWater = water;
@@ -2529,6 +2530,34 @@ async function placePeople(loader) {
     }
     crowd.push({ root, mixer, walk: spot.walk, tan: spot.tan, speed: 0.7 + hash(i) * 0.5 });
   });
+  if (quality === "high") {
+    const anchor = samples[Math.min(samples.length - 1, 16)] || samples[0];
+    for (let i = 0; i < 18; i++) {
+      const id = ids[i % ids.length];
+      const src = loaded[id];
+      if (!src) continue;
+      const root = fitPerson(cloneSkinned(src.scene));
+      dressPerson(root);
+      const lateral = -(ROAD_HALF + 6.6 + hash(i * 2.4) * 4.8);
+      const along = (i - 8) * 1.7 + (hash(i * 3.1) - 0.5) * 1.2;
+      const p = anchor.p.clone().addScaledVector(anchor.side, lateral).addScaledVector(anchor.tan, along);
+      root.position.set(p.x, root.position.y - 0.06, p.z);
+      root.rotation.y = Math.atan2(anchor.tan.x, anchor.tan.z) + (hash(i * 4.2) - 0.5) * 1.6;
+      scene.add(root);
+      const pack = id.startsWith("f") ? femaleAnims : maleAnims;
+      const clip = clipOf(pack, hash(i) > 0.55 ? "idle" : "idle_look_around");
+      if (clip) {
+        const mixer = new THREE.AnimationMixer(root);
+        const action = mixer.clipAction(clip);
+        action.play();
+        action.time = hash(i * 5.5) * clip.duration;
+        crowdMixers.push(mixer);
+        crowd.push({ root, mixer, walk: false, tan: anchor.tan.clone(), speed: 0 });
+      } else {
+        crowd.push({ root, mixer: null, walk: false, tan: anchor.tan.clone(), speed: 0 });
+      }
+    }
+  }
 }
 
 function tickCrowd(dt) {
@@ -3884,13 +3913,13 @@ async function boot() {
         return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 36;
       });
       const target = person ? person.root.position.clone().lerp(umbrella, 0.5) : umbrella;
-      const sand = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 10.2));
-      const eye = sand.clone().addScaledVector(s.tan, -16.0).addScaledVector(s.side, -1.4);
+      const sand = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 9.4));
+      const eye = sand.clone().addScaledVector(s.tan, -12.5).addScaledVector(s.side, 2.6);
       window.__peek = {
-        x: eye.x, y: 1.72, z: eye.z,
-        lx: sand.x + s.tan.x * 14.0 + s.side.x * 1.8, ly: 1.05, lz: sand.z + s.tan.z * 14.0 + s.side.z * 1.8,
+        x: eye.x, y: 2.05, z: eye.z,
+        lx: sand.x + s.tan.x * 10.0 - s.side.x * 1.2, ly: 1.05, lz: sand.z + s.tan.z * 10.0 - s.side.z * 1.2,
       };
-      camera.position.set(eye.x, 1.72, eye.z);
+      camera.position.set(eye.x, 2.05, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
