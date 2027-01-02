@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102ae";
+const STAMP = "20270102ag";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -848,10 +848,10 @@ function makeContactShadowTexture() {
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, 256, 256);
   const grd = g.createRadialGradient(128, 128, 6, 128, 128, 124);
-  grd.addColorStop(0, "rgba(18,14,12,1)");
-  grd.addColorStop(0.28, "rgba(48,42,36,1)");
-  grd.addColorStop(0.58, "rgba(128,118,106,1)");
-  grd.addColorStop(0.82, "rgba(214,206,194,1)");
+  grd.addColorStop(0, "rgba(46,40,34,1)");
+  grd.addColorStop(0.28, "rgba(86,76,66,1)");
+  grd.addColorStop(0.58, "rgba(156,146,132,1)");
+  grd.addColorStop(0.82, "rgba(224,216,204,1)");
   grd.addColorStop(1, "rgba(255,255,255,1)");
   g.fillStyle = grd;
   g.beginPath();
@@ -901,7 +901,7 @@ function makeCar(color, index) {
     const box = new THREE.Box3().setFromObject(root);
     wheelBottom = box.min.y;
   }
-  holder.userData.ride = ROAD_Y - wheelBottom + 0.012;
+  holder.userData.ride = ROAD_Y - wheelBottom + 0.002;
   if (csm) {
     holder.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
@@ -1798,7 +1798,7 @@ function makeBuildings(facades) {
     const w = 8 + hash(i * 1.7) * 16;
     const d = 8 + hash(i * 2.3) * 12;
     const facade = facades[Math.floor(hash(i * 5.5) * facades.length) % facades.length];
-    const p = s.p.clone().addScaledVector(s.side, ROAD_HALF + 64 + d * 0.5 + hash(i * 2.2) * 14);
+    const p = s.p.clone().addScaledVector(s.side, ROAD_HALF + 82 + d * 0.5 + hash(i * 2.2) * 16);
     spots.push({
       p: new THREE.Vector3(p.x, h / 2, p.z),
       yaw: Math.atan2(s.tan.x, s.tan.z),
@@ -2510,7 +2510,7 @@ function fitPerson(root) {
 function dressPerson(root) {
   root.traverse((obj) => {
     if (!obj.isMesh) return;
-    obj.castShadow = quality === "high";
+    obj.castShadow = false;
     obj.receiveShadow = true;
     obj.frustumCulled = false;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -2718,7 +2718,7 @@ function syncMesh(car, dt) {
   car.mesh.position.set(car.x, ride, car.z);
   car.mesh.rotation.y = car.heading;
   const wantRoll = THREE.MathUtils.clamp(-car.steer * Math.min(0.09, car.speed * 0.0024) - car.slip * 0.012, -0.08, 0.08);
-  const wantPitch = THREE.MathUtils.clamp((car.braking ? 0.028 : 0) - (car.speed > 8 ? 0.008 : 0), -0.03, 0.04);
+  const wantPitch = THREE.MathUtils.clamp(car.braking ? 0.022 : 0, -0.02, 0.03);
   const rollBlend = dt > 0 ? Math.min(1, dt * 8) : 1;
   const pitchBlend = dt > 0 ? Math.min(1, dt * 7) : 1;
   car.roll = (car.roll || 0) + (wantRoll - (car.roll || 0)) * rollBlend;
@@ -3958,14 +3958,13 @@ async function boot() {
       mode = "peek";
       const step = quality === "high" ? 16 : 36;
       const s = samples[Math.min(samples.length - 1, step)] || samples[0];
-      const sand = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 9.6));
-      const eye = sand.clone().addScaledVector(s.tan, -4.2).addScaledVector(s.side, -4.6);
-      const look = sand.clone().addScaledVector(s.tan, 9.5).addScaledVector(s.side, 2.4);
+      const eye = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 1.6)).addScaledVector(s.tan, -7.5);
+      const look = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 10.2)).addScaledVector(s.tan, 7.2);
       window.__peek = {
-        x: eye.x, y: 1.72, z: eye.z,
-        lx: look.x, ly: 1.15, lz: look.z,
+        x: eye.x, y: 1.78, z: eye.z,
+        lx: look.x, ly: 1.05, lz: look.z,
       };
-      camera.position.set(eye.x, 1.72, eye.z);
+      camera.position.set(eye.x, 1.78, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
