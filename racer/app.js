@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102t";
+const STAMP = "20270102u";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1124,7 +1124,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
     const h11 = pix[(y1 * img.width + x1) * 4] / 255;
     return (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
   };
-  const heightAt = (h, fade) => Math.pow(Math.max(0, h * fade), 0.74) * 340;
+  const heightAt = (h, fade) => Math.pow(Math.max(0, h * fade), 0.76) * 370;
   const gridW = cols + 1;
   const gridH = rows + 1;
   const heights = new Float32Array(pos.count);
@@ -1185,7 +1185,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   // boulevard so the granite skyline rises behind the towers and stays off the road.
   // Keep the DEM inland of the boulevard. A tighter footprint lets the
   // rounded granite sit just behind the Zona Sul towers instead of a far brown blob.
-  mesh.position.set(1240, -22, 1240);
+  mesh.position.set(1020, -16, 1040);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
   mesh.userData.terrain = true;
@@ -1371,14 +1371,14 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
   // x=222, z=414. The near cluster is framed by the title and seafront
   // cameras; the farther range stays off the road.
   const peaks = [
-    [700, 900, 286, 196, 1.2],
-    [820, 980, 258, 172, 1.9],
-    [760, 1060, 248, 164, 1.7],
-    [940, 1040, 312, 208, 2.5],
-    [900, 1160, 254, 168, 2.4],
-    [1040, 1180, 328, 214, 3.6],
-    [1120, 1100, 276, 184, 4.8],
-    [1000, 1280, 242, 160, 5.5],
+    [640, 820, 448, 248, 1.2],
+    [760, 900, 392, 214, 1.9],
+    [700, 980, 368, 198, 1.7],
+    [880, 960, 472, 256, 2.5],
+    [840, 1080, 384, 206, 2.4],
+    [980, 1100, 456, 244, 3.6],
+    [1060, 1020, 410, 220, 4.8],
+    [940, 1180, 360, 192, 5.5],
   ];
   peaks.forEach(([x, z, height, radius, seed]) => {
     const mesh = new THREE.Mesh(makeDomeGeometry(radius, height, seed, segs), mat);
