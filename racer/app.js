@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102i";
+const STAMP = "20270102j";
 
 const canvas = document.getElementById("view");
 const $ = (id) => document.getElementById(id);
@@ -852,7 +852,7 @@ function makeCar(color, index) {
     }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.008;
+  shadow.position.y = 0.024;
   shadow.renderOrder = 2;
   holder.add(shadow);
   holder.userData.wheels = root.userData.wheels;
@@ -1089,7 +1089,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
     const h11 = pix[(y1 * img.width + x1) * 4] / 255;
     return (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
   };
-  const heightAt = (h, fade) => Math.pow(Math.max(0, h * fade), 0.92) * 430;
+  const heightAt = (h, fade) => Math.pow(Math.max(0, h * fade), 0.94) * 560;
   const gridW = cols + 1;
   const gridH = rows + 1;
   const heights = new Float32Array(pos.count);
@@ -1147,7 +1147,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   const mesh = new THREE.Mesh(geo, mat);
   // DEM peaks sit on the left of the heightmap. Place that mass inland of the
   // boulevard so the granite skyline rises behind the towers and stays off the road.
-  mesh.position.set(1460, -58, 1340);
+  mesh.position.set(1120, -38, 1020);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
   mesh.userData.terrain = true;
@@ -1399,12 +1399,12 @@ function makeSunsetSky(hdr) {
         vec3 dir = normalize(vDir);
         vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
         vec3 col = vec3(1.0) - exp(-hdr * 0.78);
-        col *= vec3(1.48, 1.04, 0.52);
-        col.b *= 0.62;
-        float horizon = 1.0 - smoothstep(-0.06, 0.36, dir.y);
-        col = mix(col, vec3(1.12, 0.70, 0.30), horizon * 0.55);
-        float hazeBand = 1.0 - smoothstep(0.0, 0.22, abs(dir.y));
-        col = mix(col, vec3(1.04, 0.74, 0.40), hazeBand * 0.34);
+        col *= vec3(1.18, 0.90, 0.46);
+        col.b *= 0.58;
+        float horizon = 1.0 - smoothstep(-0.08, 0.40, dir.y);
+        col = mix(col, vec3(1.16, 0.68, 0.26), horizon * 0.64);
+        float hazeBand = 1.0 - smoothstep(0.0, 0.24, abs(dir.y));
+        col = mix(col, vec3(1.08, 0.72, 0.36), hazeBand * 0.40);
         float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 10.0);
         col += vec3(1.0, 0.68, 0.26) * sunGlow * 0.38;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
@@ -1499,6 +1499,11 @@ function makePhotoWater(normalMap) {
     .replace("worldPosition = mirrorCoord.xyzw;", "worldPosition = mirrorCoord.xyzw;\nvShore = shore;");
   water.material.fragmentShader = water.material.fragmentShader
     .replace("varying vec4 worldPosition;", "varying vec4 worldPosition;\nvarying float vShore;")
+    .replace("float rf0 = 0.3;", "float rf0 = 0.10;")
+    .replace(
+      "( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )",
+      "( vec3( 0.015 ) + reflectionSample * 0.42 + reflectionSample * specularLight )",
+    )
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
@@ -1709,6 +1714,12 @@ function dressPalmMaterial(src) {
         float palmSway = sin(uTime * 1.18 + palmPhase + palmH * 1.6) * 0.055 * palmH;
         transformed.x += palmSway;
         transformed.z += palmSway * 0.52;`);
+    if (!trunkMat) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.34, 0.50, 0.26);",
+      );
+    }
   };
   palmSwayMats.push(mat);
   return mat;
@@ -2653,7 +2664,7 @@ function gridCar(car) {
 }
 
 function syncMesh(car, dt) {
-  const ride = 0.03;
+  const ride = 0.012;
   car.mesh.position.set(car.x, ride, car.z);
   car.mesh.rotation.y = car.heading;
   const wantRoll = THREE.MathUtils.clamp(-car.steer * Math.min(0.09, car.speed * 0.0024) - car.slip * 0.012, -0.08, 0.08);
@@ -3298,10 +3309,29 @@ async function boot() {
       mode = "peek";
       window.__peek = {
         x: camera.position.x, y: camera.position.y, z: camera.position.z,
-        lx: cars[0].x + Math.sin(cars[0].heading) * 24,
-        ly: 3.4,
-        lz: cars[0].z + Math.cos(cars[0].heading) * 24,
+        lx: cars[0].x + Math.sin(cars[0].heading) * 28 + Math.cos(cars[0].heading) * 10,
+        ly: 4.2,
+        lz: cars[0].z + Math.cos(cars[0].heading) * 28 - Math.sin(cars[0].heading) * 10,
       };
+    },
+    palmDebug() {
+      const rows = [];
+      scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          const name = mat.name || obj.name || "";
+          if (!/frond|palm|trunk|crown|coconut|royal|leaf/i.test(name)) continue;
+          rows.push({
+            name,
+            type: mat.type,
+            color: mat.color ? mat.color.getHexString() : null,
+            hasMap: !!mat.map,
+            instanced: !!obj.isInstancedMesh,
+          });
+        }
+      });
+      return rows.slice(0, 24);
     },
     ground() {
       if (!cars.length) spawnCars();
@@ -3876,10 +3906,10 @@ async function boot() {
       }) || crowd[0];
       const target = person ? person.root.position : new THREE.Vector3(-20, 0, 40);
       const s = nearestSample(target.x, target.z).sample;
-      const eye = target.clone().addScaledVector(s.side, 14).addScaledVector(s.tan, -18);
-      window.__peek = { x: eye.x, y: 3.1, z: eye.z, lx: target.x, ly: 0.9, lz: target.z };
-      camera.position.set(eye.x, 3.1, eye.z);
-      camera.lookAt(target.x, 0.9, target.z);
+      const eye = target.clone().addScaledVector(s.side, -5.5).addScaledVector(s.tan, -11);
+      window.__peek = { x: eye.x, y: 2.35, z: eye.z, lx: target.x + s.tan.x * 4, ly: 0.85, lz: target.z + s.tan.z * 4 };
+      camera.position.set(eye.x, 2.35, eye.z);
+      camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
       if (!cars.length) spawnCars();
