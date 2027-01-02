@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102k";
+const STAMP = "20270102m";
 
 const canvas = document.getElementById("view");
 const $ = (id) => document.getElementById(id);
@@ -1042,6 +1042,7 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 foliage = mix(grassTex, forestTex, 0.48);
         foliage *= vec3(0.42, 0.58, 0.34);
         foliage = mix(foliage, vec3(0.05, 0.16, 0.06), 0.28);
+        photoRock = mix(photoRock, vec3(rockGray * 0.92, rockGray * 0.93, rockGray * 0.95), 0.55);
         vec3 albedo = mix(foliage, photoRock, clamp(rockMask, 0.0, 1.0));
         float ndl = max(dot(n, normalize(uSun)), 0.0);
         float wrap = ndl * 0.74 + 0.20;
@@ -1512,8 +1513,9 @@ function makePhotoWater(normalMap) {
      vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 0.55));
      float foamBand = smoothstep(0.58, 0.96, shore);
      float foam = foamBand * (0.42 + 0.58 * abs(noise.x));
-     vec3 outgoingLight = mix(albedo, depthCol, 0.94);
-     outgoingLight += specularLight * 0.55;
+     albedo = min(albedo, vec3(0.28));
+     vec3 outgoingLight = mix(albedo, depthCol, 0.97);
+     outgoingLight += specularLight * 0.45;
      outgoingLight = mix(outgoingLight, vec3(0.86, 0.90, 0.90), clamp(foam, 0.0, 0.78));`,
     );
   water.material.needsUpdate = true;
@@ -3881,13 +3883,20 @@ async function boot() {
       mode = "peek";
       const step = quality === "high" ? 24 : 48;
       const s = samples[Math.min(samples.length - 1, step)] || samples[0];
-      const target = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 8.4));
-      const eye = target.clone().addScaledVector(s.side, -8.5).addScaledVector(s.tan, -16);
+      const umbrella = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 8.4));
+      const person = crowd.find((item) => {
+        const hit = nearestSample(item.root.position.x, item.root.position.z);
+        const lat = (item.root.position.x - hit.sample.p.x) * hit.sample.side.x
+          + (item.root.position.z - hit.sample.p.z) * hit.sample.side.z;
+        return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 28;
+      });
+      const target = person ? person.root.position.clone().lerp(umbrella, 0.35) : umbrella;
+      const eye = target.clone().addScaledVector(s.side, -7.2).addScaledVector(s.tan, -12);
       window.__peek = {
-        x: eye.x, y: 2.55, z: eye.z,
-        lx: target.x + s.tan.x * 8, ly: 0.9, lz: target.z + s.tan.z * 8,
+        x: eye.x, y: 2.15, z: eye.z,
+        lx: target.x + s.tan.x * 3, ly: 0.95, lz: target.z + s.tan.z * 3,
       };
-      camera.position.set(eye.x, 2.55, eye.z);
+      camera.position.set(eye.x, 2.15, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
