@@ -194,7 +194,7 @@ Rio elevation
   Elevation sources include NASA SRTM and related public DEMs.
   File: assets/terrain/rio_sugarloaf_dem.png
   Changes: decoded to a heightmap, cropped to the coastal mountains,
-  edge-faded, and sharpened for the game mesh.
+  edge-faded, smoothed, and reshaped into rounded granite domes.
 
 Copacabana promenade mosaic
   assets/tex/mosaic.webp, stored as mosaic_diff KTX2, is a black-and-white
@@ -218,12 +218,26 @@ Royal Palm
   Changes: meshopt compression and quantization, instancing, wind sway
   in the vertex shader, and a photo bark map on the trunk.
 
+Microsoft Rocketbox Avatar Library
+  MIT License
+  Copyright (c) 2020 Microsoft
+  https://github.com/microsoft/Microsoft-Rocketbox
+  Gonzalez-Franco et al., The Rocketbox library and the utility of
+  freely available rigged avatars, Frontiers in Virtual Reality, 2020.
+  Converted to optimized glTF by rocketbox-threejs:
+  https://github.com/ch-bas/rocketbox-threejs
+  Files: assets/models/people/*.glb
+  License copy: assets/models/people/LICENSE-ROCKETBOX.md
+  Changes: low-detail web meshes, idle and walk clips, crowd placement
+  along the promenade and beach. These are casual adult avatars used as
+  beachgoers.
+
 Animated Human
   Quaternius, CC0 1.0
   https://creativecommons.org/publicdomain/zero/1.0/
   https://quaternius.com
   File: assets/models/cc0/beach_person.glb
-  Changes: converted to GLB and given a plain skin material.
+  The earlier blue mannequin is no longer placed in the scene.
 
 Generated maps and props
   assets/tex/bush.webp and tirewear.webp were drawn for this game.
