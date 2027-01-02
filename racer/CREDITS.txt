@@ -1,8 +1,8 @@
 Coastline credits
 
-Original game, track layout, generated sidewalk mosaic, bush cards,
-tire-wear overlay, street lamps, and synthesized audio by the
-Coastline authors.
+Original game, track layout, bush cards, tire-wear overlay, kiosk,
+bike rack, beach parasol, beach bench, tree impostor cards, and
+synthesized audio by the Coastline authors.
 
 three.js r170
   MIT License
@@ -10,15 +10,28 @@ three.js r170
   https://threejs.org
   Vendored files: vendor/three.module.js and vendor/addons/
   Addons used: RGBELoader, GLTFLoader, DRACOLoader, MeshoptDecoder,
-  EffectComposer, RenderPass, UnrealBloomPass, OutputPass, Sky, and the
-  shader, utility, and decoder files those loaders and passes import.
-  Sky is based on the Preetham daylight model, as noted in the addon source.
+  KTX2Loader, Water, CSM, and the shader, utility, and decoder files
+  those loaders and objects import.
+  Water uses the three.js mirror-water shader.
+  assets/tex1k/water_nor.ktx2 and assets/tex2k/water_nor.ktx2 are Basis
+  compressions of a water normal map in the style of the three.js
+  examples waternormals texture.
+
+Basis Universal / KTX2 transcoder
+  Apache License 2.0
+  Vendored under vendor/addons/libs/basis/
 
 Draco mesh decoder
   Apache License 2.0
   Copyright 2016 The Draco Authors
   https://google.github.io/draco/
   Vendored under vendor/addons/libs/draco/
+
+pmndrs postprocessing 6.36.4
+  zlib License
+  Copyright 2018-2024 Raoul van Rüschen and contributors
+  https://github.com/pmndrs/postprocessing
+  Vendored file: vendor/postprocessing/postprocessing.module.js
 
 Ferrari 458 Italia
   Model by vicent091036
@@ -66,58 +79,114 @@ Poly Haven, CC0 1.0
   https://polyhaven.com
   https://creativecommons.org/publicdomain/zero/1.0/
   These assets are CC0. Credit is given here anyway.
+  Photo maps are stored as KTX2/Basis under assets/tex1k and assets/tex2k.
 
-  Asphalt 02, by Rob Tuytel
-    https://polyhaven.com/a/asphalt_02
-    assets/tex/asphalt_diff.webp, asphalt_nor.webp, asphalt_rough.webp, asphalt_ao.webp
+  Asphalt Track, by Dimitrios Savva
+    https://polyhaven.com/a/asphalt_track
+    asphalt_diff, asphalt_nor, asphalt_arm
+
+  Concrete Pavement, by Charlotte Baglioni
+    https://polyhaven.com/a/concrete_pavement
+    concrete_diff, concrete_nor, concrete_arm
+
+  Checkered Pavement Tiles, by Amal Kumar
+    https://polyhaven.com/a/checkered_pavement_tiles
+    pavement_diff, pavement_nor, pavement_arm
+    Used for the promenade in place of a drawn mosaic.
 
   Coast Sand 01, by Rob Tuytel
     https://polyhaven.com/a/coast_sand_01
-    assets/tex/sand_diff.webp, sand_nor.webp, sand_rough.webp, sand_ao.webp
+    sand_diff, sand_nor, sand_arm
 
-  Concrete, by Rob Tuytel
-    https://polyhaven.com/a/concrete
-    assets/tex/concrete_diff.webp, concrete_nor.webp, concrete_rough.webp, concrete_ao.webp
+  Marble Cliff 02, by Amal Kumar
+    https://polyhaven.com/a/marble_cliff_02
+    rock_diff, rock_nor, rock_arm
+    Used as the photo cliff and granite face on the Rio mountains.
 
-  Rock Boulder Dry, by Rob Tuytel
-    https://polyhaven.com/a/rock_boulder_dry
-    assets/tex/granite_diff.webp, granite_nor.webp, granite_rough.webp
+  Forest Ground 04, by Rob Tuytel, minor adjustment by Rico Cilliers
+    https://polyhaven.com/a/forest_ground_04
+    forest_diff, forest_nor, forest_arm
 
-  Aerial Rocks 02, by Rob Tuytel
-    https://polyhaven.com/a/aerial_rocks_02
-    assets/tex/aerial_rock_diff.webp, aerial_rock_nor.webp, aerial_rock_rough.webp
+  Leafy Grass, by Charlotte Baglioni
+    https://polyhaven.com/a/leafy_grass
+    grass_diff, grass_nor, grass_arm
 
-  Aerial Grass Rock, by Rob Tuytel
-    https://polyhaven.com/a/aerial_grass_rock
-    assets/tex/grass_diff.webp
+  Bark Platanus, by Dimitrios Savva
+    https://polyhaven.com/a/bark_platanus
+    bark_diff, used on palm trunks
 
-  Qwantani Sunset (Pure Sky), by Greg Zaal
+  Qwantani Sunset (Pure Sky), photography by Greg Zaal,
+  processing by Jarod Guest
     https://polyhaven.com/a/qwantani_sunset_puresky
     assets/hdr/qwantani_sunset_puresky_1k.hdr
     Used for the visible sky and for image-based lighting.
+
+  Painted Wooden Bench, by Kirill Sannikov
+    https://polyhaven.com/a/painted_wooden_bench
+    assets/models/ph/painted_wooden_bench.glb
+
+  Outdoor Table Chair Set 01, by James Ray Cock
+    https://polyhaven.com/a/outdoor_table_chair_set_01
+    assets/models/ph/outdoor_table_chair_set_01.glb
+
+  Street Lamp 01, by Josh Dean
+    https://polyhaven.com/a/street_lamp_01
+    assets/models/ph/street_lamp_01.glb
+
+  Shrub 02, by Rico Cilliers
+    https://polyhaven.com/a/shrub_02
+    assets/models/ph/shrub_02.glb
+
+  Fern 02, scanning by Rob Tuytel, modeling by Rico Cilliers
+    https://polyhaven.com/a/fern_02
+    assets/models/ph/fern_02.glb
+
+  Planter Box 01, by James Ray Cock
+    https://polyhaven.com/a/planter_box_01
+    assets/models/ph/planter_box_01.glb
+
+  Fire Hydrant, by Gonçalo Felício
+    https://polyhaven.com/a/fire_hydrant
+    assets/models/ph/fire_hydrant.glb
+
+  Metal Trash Can, by GurJas Studios
+    https://polyhaven.com/a/metal_trash_can
+    assets/models/ph/metal_trash_can.glb
 
 ambientCG, CC0 1.0
   https://ambientcg.com
   https://creativecommons.org/publicdomain/zero/1.0/
   All ambientCG assets are CC0. Credit is given here anyway.
+  Facade maps are stored as KTX2/Basis under assets/tex1k and assets/tex2k.
 
   Facade 013
     https://ambientcg.com/view?id=Facade013
-    assets/tex/facade_a_diff.webp, facade_a_nor.webp, facade_a_emit.webp
+    facade_a_diff, facade_a_nor, facade_a_rough
+    assets/tex/facade_a_emit.webp is a dusk window mask drawn from that color map.
 
   Facade 017
     https://ambientcg.com/view?id=Facade017
-    assets/tex/facade_b_diff.webp, facade_b_nor.webp, facade_b_emit.webp
+    facade_b_diff, facade_b_nor, facade_b_rough
+    assets/tex/facade_b_emit.webp is a dusk window mask drawn from that color map.
 
   Facade 001
     https://ambientcg.com/view?id=Facade001
-    assets/tex/facade_c_diff.webp, facade_c_nor.webp
+    facade_c_diff, facade_c_nor, facade_c_rough
     assets/tex/facade_c_emit.webp is a dusk window mask drawn from that color map.
 
   Facade 006
     https://ambientcg.com/view?id=Facade006
-    assets/tex/facade_d_diff.webp, facade_d_nor.webp
+    facade_d_diff, facade_d_nor, facade_d_rough
     assets/tex/facade_d_emit.webp is a dusk window mask drawn from that color map.
+
+Rio elevation
+  Terrain Tiles on AWS, Terrarium encoding, zoom 13, tiles
+  x 3111-3115, y 4631-4635, covering Sugarloaf and Dois Irmãos.
+  https://registry.opendata.aws/terrain-tiles/
+  Elevation sources include NASA SRTM and related public DEMs.
+  File: assets/terrain/rio_sugarloaf_dem.png
+  Changes: decoded to a heightmap, cropped to the coastal mountains,
+  edge-faded, and sharpened for the game mesh.
 
 Coconut Palm
   "Coconut Palm" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
@@ -126,7 +195,7 @@ Coconut Palm
   https://vinish.dev/free-3d-models/palms
   File: assets/models/palm_coconut.glb
   Changes: meshopt compression and quantization, instancing, wind sway
-  in the vertex shader.
+  in the vertex shader, and a photo bark map on the trunk.
 
 Royal Palm
   "Royal Palm" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
@@ -135,13 +204,21 @@ Royal Palm
   https://vinish.dev/free-3d-models/palms
   File: assets/models/palm_royal.glb
   Changes: meshopt compression and quantization, instancing, wind sway
-  in the vertex shader.
+  in the vertex shader, and a photo bark map on the trunk.
 
-Generated maps
-  assets/tex/mosaic.webp, bush.webp, and tirewear.webp
-  were drawn for this game.
-  assets/tex/facade_c_emit.webp and facade_d_emit.webp
-  were drawn from the ambientCG facade color maps.
+Animated Human
+  Quaternius, CC0 1.0
+  https://creativecommons.org/publicdomain/zero/1.0/
+  https://quaternius.com
+  File: assets/models/cc0/beach_person.glb
+  Changes: converted to GLB and given a plain skin material.
+
+Generated maps and props
+  assets/tex/bush.webp and tirewear.webp were drawn for this game.
+  assets/tex/facade_a_emit.webp, facade_b_emit.webp, facade_c_emit.webp,
+  and facade_d_emit.webp were drawn from the ambientCG facade color maps.
+  assets/models/cc0/kiosk.glb, bike_rack.glb, parasol.glb, and
+  beach_bench.glb were modeled for this game.
 
 Audio
   Engine tone, tire squeal, nitro whoosh, crowd bed, and the optional music loop
