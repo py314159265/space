@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102v";
+const STAMP = "20270102w";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -32,7 +32,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xd8b07a, 0.00028);
+scene.fog = new THREE.FogExp2(0xe0b07a, 0.00034);
 const camera = new THREE.PerspectiveCamera(58, 1, 0.55, 14000);
 
 const keys = new Set();
@@ -831,9 +831,9 @@ function makeContactShadowTexture() {
   g.fillStyle = "#ffffff";
   g.fillRect(0, 0, 256, 256);
   const grd = g.createRadialGradient(128, 128, 10, 128, 128, 118);
-  grd.addColorStop(0, "rgba(28,24,20,1)");
-  grd.addColorStop(0.34, "rgba(62,54,46,1)");
-  grd.addColorStop(0.68, "rgba(168,156,140,1)");
+  grd.addColorStop(0, "rgba(12,10,8,1)");
+  grd.addColorStop(0.32, "rgba(36,30,24,1)");
+  grd.addColorStop(0.66, "rgba(148,136,120,1)");
   grd.addColorStop(1, "rgba(255,255,255,1)");
   g.fillStyle = grd;
   g.beginPath();
@@ -851,7 +851,7 @@ function makeCar(color, index) {
   const holder = new THREE.Group();
   holder.add(root);
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, 7.8),
+    new THREE.PlaneGeometry(6.2, 8.4),
     new THREE.MeshBasicMaterial({
       map: makeContactShadowTexture(),
       transparent: true,
@@ -1062,21 +1062,21 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 photoRock = mix(rockTex, aerialTex, 0.28);
         photoRock = mix(photoRock, rockTexB, 0.26);
         float rockGray = dot(photoRock, vec3(0.30, 0.52, 0.18));
-        photoRock = mix(photoRock, vec3(rockGray), 0.78);
-        photoRock *= vec3(1.08, 1.09, 1.12);
+        photoRock = mix(photoRock, vec3(rockGray), 0.62);
+        photoRock *= vec3(1.12, 1.12, 1.14);
         float streak = pow(abs(sin(vPos.x * 0.018 + vPos.z * 0.007 + sin(elev * 0.006) * 1.4)), 0.32);
         streak = max(streak, pow(abs(sin(vPos.z * 0.024 + elev * 0.004)), 0.36));
         float crack = smoothstep(0.16, 0.70, abs(nTex.x) + abs(nTex.y));
         photoRock *= 1.0 - crack * 0.16;
-        photoRock = mix(photoRock, photoRock * vec3(0.38, 0.39, 0.41), streak * smoothstep(0.22, 0.68, slope) * 0.62);
-        float rockMask = smoothstep(0.16, 0.42, slope);
-        rockMask = max(rockMask, smoothstep(78.0, 150.0, elev));
+        photoRock = mix(photoRock, photoRock * vec3(0.42, 0.43, 0.45), streak * smoothstep(0.22, 0.68, slope) * 0.70);
+        float rockMask = smoothstep(0.28, 0.58, slope);
+        rockMask = max(rockMask, smoothstep(118.0, 210.0, elev));
         vec3 grassTex = texture2D(grassMap, vPos.xz * 0.034).rgb;
         vec3 forestTex = triplanar(aerialMap, vPos, w, 0.024);
         vec3 foliage = mix(grassTex, forestTex, 0.55);
-        foliage *= vec3(0.28, 0.42, 0.22);
-        foliage = mix(foliage, vec3(0.03, 0.10, 0.04), 0.38);
-        photoRock = mix(photoRock, vec3(rockGray * 0.92, rockGray * 0.93, rockGray * 0.96), 0.48);
+        foliage *= vec3(0.22, 0.34, 0.18);
+        foliage = mix(foliage, vec3(0.025, 0.08, 0.03), 0.46);
+        photoRock = mix(photoRock, vec3(rockGray * 0.96, rockGray * 0.97, rockGray * 1.00), 0.36);
         vec3 albedo = mix(foliage, photoRock, clamp(rockMask, 0.0, 1.0));
         float ndl = max(dot(n, normalize(uSun)), 0.0);
         float wrap = ndl * 0.62 + 0.22;
@@ -1085,9 +1085,9 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 col = albedo * (vec3(0.52, 0.55, 0.58) * hemi + vec3(1.08, 0.96, 0.78) * wrap);
         col += uSunColor * spec * 0.06 * rockMask;
         float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        float haze = smoothstep(780.0, 2400.0, vFogDepth);
-        vec3 hazeCol = mix(fogColor, vec3(0.72, 0.70, 0.66), 0.38);
-        col = mix(col, hazeCol, clamp(fogFactor * 0.10 + haze * 0.28, 0.0, 0.42));
+        float haze = smoothstep(620.0, 2100.0, vFogDepth);
+        vec3 hazeCol = mix(fogColor, vec3(0.78, 0.70, 0.58), 0.28);
+        col = mix(col, hazeCol, clamp(fogFactor * 0.16 + haze * 0.38, 0.0, 0.52));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -1286,15 +1286,15 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
     canopyBits.push(leaf);
   }
   const card = mergeGeometries(canopyBits);
-  const perPeak = quality === "high" ? 160 : 36;
+  const perPeak = quality === "high" ? 280 : 48;
   const trees = new THREE.InstancedMesh(card, impostorMat, peaks.length * perPeak);
   const dummy = new THREE.Object3D();
   let placed = 0;
   peaks.forEach(([x, z, height, radius], pi) => {
     for (let i = 0; i < perPeak; i++) {
       const a = hash(pi * 19.1 + i * 1.7) * Math.PI * 2;
-      const r = radius * (0.70 + hash(pi * 7.3 + i) * 0.46);
-      const y = Math.max(0, (1 - r / (radius * 1.16)) * height * 0.22);
+      const r = radius * (0.52 + hash(pi * 7.3 + i) * 0.58);
+      const y = Math.max(0, (1 - r / (radius * 1.18)) * height * 0.38);
       dummy.position.set(x + Math.cos(a) * r, y, z + Math.sin(a) * r * 0.86);
       dummy.rotation.set(0, hash(pi + i) * Math.PI * 2, 0);
       dummy.scale.setScalar(1.2 + hash(pi * 3 + i) * 1.6);
@@ -1346,15 +1346,15 @@ function makeSunsetSky(hdr) {
         vec3 dir = normalize(vDir);
         vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
         vec3 col = hdr / (hdr + vec3(1.45));
-        col *= vec3(1.06, 0.98, 0.90);
-        float up = smoothstep(0.06, 0.58, dir.y);
-        col = mix(col, vec3(0.38, 0.54, 0.74), up * 0.36);
-        float horizon = 1.0 - smoothstep(-0.04, 0.26, dir.y);
-        col = mix(col, vec3(1.06, 0.66, 0.32), horizon * 0.48);
-        float hazeBand = 1.0 - smoothstep(0.0, 0.15, abs(dir.y));
-        col = mix(col, vec3(1.00, 0.72, 0.42), hazeBand * 0.38);
-        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 18.0);
-        col += vec3(1.0, 0.74, 0.36) * sunGlow * 0.36;
+        col *= vec3(1.14, 0.98, 0.82);
+        float up = smoothstep(0.08, 0.62, dir.y);
+        col = mix(col, vec3(0.42, 0.52, 0.68), up * 0.22);
+        float horizon = 1.0 - smoothstep(-0.06, 0.30, dir.y);
+        col = mix(col, vec3(1.12, 0.62, 0.28), horizon * 0.58);
+        float hazeBand = 1.0 - smoothstep(0.0, 0.18, abs(dir.y));
+        col = mix(col, vec3(1.06, 0.70, 0.38), hazeBand * 0.48);
+        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 16.0);
+        col += vec3(1.0, 0.70, 0.32) * sunGlow * 0.48;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
         col += (dither - 0.5) * 0.0016;
         gl_FragColor = vec4(col, 1.0);
@@ -1434,14 +1434,14 @@ function makePhotoWater(normalMap) {
     waterNormals: normalMap,
     sunDirection: sunDir.clone().normalize(),
     sunColor: 0xffe0b0,
-    waterColor: 0x02101f,
-    distortionScale: 0.72,
+    waterColor: 0x03182c,
+    distortionScale: 0.48,
     fog: false,
     side: THREE.DoubleSide,
   });
   water.rotation.x = -Math.PI / 2;
   water.material.side = THREE.DoubleSide;
-  water.material.uniforms.size.value = 0.28;
+  water.material.uniforms.size.value = 0.18;
   water.material.vertexShader = water.material.vertexShader
     .replace("varying vec4 worldPosition;", "varying vec4 worldPosition;\nvarying float vShore;\nattribute float shore;")
     .replace("worldPosition = mirrorCoord.xyzw;", "worldPosition = mirrorCoord.xyzw;\nvShore = shore;");
@@ -1450,21 +1450,20 @@ function makePhotoWater(normalMap) {
     .replace("float rf0 = 0.3;", "float rf0 = 0.10;")
     .replace(
       "( vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight )",
-      "( vec3( 0.012 ) + reflectionSample * 0.55 + reflectionSample * specularLight )",
+      "( vec3( 0.02 ) + reflectionSample * 0.78 + reflectionSample * specularLight )",
     )
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
-     vec3 shallowCol = vec3(0.015, 0.07, 0.14);
-     vec3 deepCol = vec3(0.004, 0.022, 0.07);
+     vec3 shallowCol = vec3(0.02, 0.09, 0.16);
+     vec3 deepCol = vec3(0.006, 0.028, 0.08);
      vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.15));
-     float foamBand = smoothstep(0.70, 0.96, shore);
-     float foam = foamBand * (0.48 + 0.52 * abs(noise.x));
-     albedo = min(albedo, vec3(0.08));
-     vec3 outgoingLight = mix(vec3(0.008, 0.03, 0.08), depthCol, 0.55);
-     outgoingLight = mix(outgoingLight, reflectionSample, 0.16);
-     outgoingLight += specularLight * 0.42;
-     outgoingLight = mix(outgoingLight, vec3(0.86, 0.88, 0.86), clamp(foam, 0.0, 0.78));`,
+     float foamBand = smoothstep(0.62, 0.94, shore);
+     float foam = foamBand * (0.42 + 0.58 * abs(noise.x));
+     vec3 outgoingLight = mix(depthCol, albedo, 0.42);
+     outgoingLight = mix(outgoingLight, reflectionSample, 0.34);
+     outgoingLight += specularLight * 0.55;
+     outgoingLight = mix(outgoingLight, vec3(0.90, 0.92, 0.90), clamp(foam, 0.0, 0.82));`,
     );
   water.material.needsUpdate = true;
   oceanWater = water;
@@ -1641,7 +1640,7 @@ function dressPalmMaterial(src) {
   mat.roughness = Math.max(mat.roughness || 0.7, 0.82);
   const trunkMat = /trunk|bark|stem/i.test(mat.name || "");
   if (!trunkMat) {
-    mat.color = new THREE.Color(0x2c4526);
+    mat.color = new THREE.Color(0x1c3018);
     mat.roughness = 0.92;
     mat.metalness = 0;
   }
@@ -1667,7 +1666,7 @@ function dressPalmMaterial(src) {
     if (!trunkMat) {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.52, 0.68, 0.44);",
+        "#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.42, 0.56, 0.36);",
       );
     }
   };
@@ -1698,7 +1697,7 @@ function instancePalmParts(parts, spots) {
       dummy.position.set(spot.p.x, 0, spot.p.z);
       dummy.rotation.set(0.03 * ((i % 5) - 2), spot.yaw, 0.02 * ((i % 3) - 1));
       const trunk = /trunk|bark|stem/i.test(part.material.name || "");
-      dummy.scale.set(spot.scale * (trunk ? 1.52 : 1.78), spot.scale * (trunk ? 1.12 : 1.22), spot.scale * (trunk ? 1.52 : 1.78));
+      dummy.scale.set(spot.scale * (trunk ? 1.58 : 1.92), spot.scale * (trunk ? 1.14 : 1.28), spot.scale * (trunk ? 1.58 : 1.92));
       dummy.updateMatrix();
       placed.multiplyMatrices(dummy.matrix, part.localMatrix);
       mesh.setMatrixAt(i, placed);
@@ -2001,6 +2000,8 @@ function facadeMaterial(diff, nor, emit, repeatY) {
 async function buildWorld() {
   ktx2Loader.detectSupport(renderer);
   const texRoot = quality === "high" ? "assets/tex2k" : "assets/tex1k";
+  // Far and secondary maps stay 1k even on high so the quality download stays under 45 MB.
+  const farRoot = "assets/tex1k";
   const [
     asphaltDiff, asphaltNor, asphaltArm,
     sandDiff, sandNor, sandArm,
@@ -2008,9 +2009,8 @@ async function buildWorld() {
     rockDiff, rockNor, rockArm,
     forestDiff, forestNor, forestArm,
     grassDiff, grassNor, grassArm,
-    pavementDiff, pavementNor, pavementArm,
     waterNor, barkDiff, mosaicDiff, tirewear, bushTex, demTex,
-    aerialDiff, aerialNor, aerialArm,
+    aerialDiff, aerialNor,
     facadeA, facadeANor, facadeARough, facadeAEmit,
     facadeB, facadeBNor, facadeBRough, facadeBEmit,
     facadeC, facadeCNor, facadeCRough, facadeCEmit,
@@ -2029,14 +2029,11 @@ async function buildWorld() {
     loadKtx(`${texRoot}/rock_nor.ktx2`, false),
     loadKtx(`${texRoot}/rock_arm.ktx2`, false),
     loadKtx(`${texRoot}/forest_diff.ktx2`, true),
-    loadKtx(`${texRoot}/forest_nor.ktx2`, false),
-    loadKtx(`${texRoot}/forest_arm.ktx2`, false),
+    loadKtx(`${farRoot}/forest_nor.ktx2`, false),
+    loadKtx(`${farRoot}/forest_arm.ktx2`, false),
     loadKtx(`${texRoot}/grass_diff.ktx2`, true),
-    loadKtx(`${texRoot}/grass_nor.ktx2`, false),
-    loadKtx(`${texRoot}/grass_arm.ktx2`, false),
-    loadKtx(`${texRoot}/pavement_diff.ktx2`, true),
-    loadKtx(`${texRoot}/pavement_nor.ktx2`, false),
-    loadKtx(`${texRoot}/pavement_arm.ktx2`, false),
+    loadKtx(`${farRoot}/grass_nor.ktx2`, false),
+    loadKtx(`${farRoot}/grass_arm.ktx2`, false),
     loadKtx(`${texRoot}/water_nor.ktx2`, false),
     loadKtx(`${texRoot}/bark_diff.ktx2`, true),
     loadKtx(`${texRoot}/mosaic_diff.ktx2`, true),
@@ -2044,8 +2041,7 @@ async function buildWorld() {
     loadTexture("assets/tex/bush.webp", true),
     loadTexture("assets/terrain/rio_sugarloaf_dem.png", false),
     loadKtx(`${texRoot}/aerial_diff.ktx2`, true),
-    loadKtx(`${texRoot}/aerial_nor.ktx2`, false),
-    loadKtx(`${texRoot}/aerial_arm.ktx2`, false),
+    loadKtx(`${farRoot}/aerial_nor.ktx2`, false),
     loadKtx(`${texRoot}/facade_a_diff.ktx2`, true),
     loadKtx(`${texRoot}/facade_a_nor.ktx2`, false),
     loadKtx(`${texRoot}/facade_a_rough.ktx2`, false),
@@ -2070,7 +2066,7 @@ async function buildWorld() {
   envMap = pmrem.fromEquirectangular(hdr).texture;
   scene.environment = envMap;
   scene.background = null;
-  scene.environmentIntensity = 1.02;
+  scene.environmentIntensity = 0.92;
   pmrem.dispose();
   skyDome = makeSunsetSky(hdr);
   skyDome.material.toneMapped = false;
@@ -2095,7 +2091,7 @@ async function buildWorld() {
   // and seafront views and rakes warm light across the boulevard.
   skyYaw = -0.18;
   scene.environmentRotation.y = skyYaw;
-  scene.environmentIntensity = 1.16;
+  scene.environmentIntensity = 1.04;
   if (skyDome) skyDome.material.uniforms.uYaw.value = skyYaw;
   sunDir.set(0.804, 0.118, 0.585).applyAxisAngle(new THREE.Vector3(0, 1, 0), skyYaw).normalize();
   if (skyDome) skyDome.material.uniforms.uSun.value.copy(sunDir);
@@ -2105,7 +2101,7 @@ async function buildWorld() {
   samples = sampleTrack(quality === "high" ? 560 : 320);
 
   const asphalt = pbrArm(asphaltDiff, asphaltNor, asphaltArm, 3.8, {
-    color: 0xe6d3b8, roughness: 0.58, metalness: 0.06, envMapIntensity: 0.62,
+    color: 0xead4b4, roughness: 0.46, metalness: 0.08, envMapIntensity: 0.78,
   });
   asphalt.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -2136,7 +2132,7 @@ async function buildWorld() {
   const sand = pbrArm(sandDiff, sandNor, sandArm, 5.5);
   scene.add(ribbon(-(ROAD_HALF + 12.4), -(ROAD_HALF + 4.2), -0.08, sand));
 
-  const grass = pbrArm(grassDiff, grassNor, grassArm, 3.2, { color: 0xb7c49a });
+  const grass = pbrArm(grassDiff, grassNor, grassArm, 3.2, { color: 0x8a9a68 });
   scene.add(ribbon(ROAD_HALF + 3.5, ROAD_HALF + 7.6, 0.04, grass));
   scene.add(ribbon(-(ROAD_HALF + 7.2), -(ROAD_HALF + 4.3), 0.02, grass));
 
@@ -2156,7 +2152,7 @@ async function buildWorld() {
 
   const inland = new THREE.Mesh(
     new THREE.PlaneGeometry(900, 1600),
-    pbrArm(forestDiff, forestNor, forestArm, 7, { color: 0xc5d8a0 }),
+    pbrArm(forestDiff, forestNor, forestArm, 7, { color: 0x8aa070 }),
   );
   inland.rotation.x = -Math.PI / 2;
   inland.position.set(620, -0.22, 520);
@@ -2165,7 +2161,7 @@ async function buildWorld() {
 
   const island = new THREE.Mesh(
     new THREE.PlaneGeometry(260, 460),
-    pbrArm(grassDiff, grassNor, grassArm, 6.5, { color: 0xd5e4b4 }),
+    pbrArm(grassDiff, grassNor, grassArm, 6.5, { color: 0x93a674 }),
   );
   island.rotation.x = -Math.PI / 2;
   island.position.set(112, -0.16, 204);
@@ -2223,7 +2219,7 @@ async function buildWorld() {
 
   bushTex.wrapS = bushTex.wrapT = THREE.ClampToEdgeWrapping;
   const bushMat = new THREE.MeshStandardMaterial({
-    map: bushTex, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.82, color: 0xd5e0a4,
+    map: bushTex, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.82, color: 0x8aa06a,
   });
   const bushGeo = new THREE.PlaneGeometry(2.1, 1.7);
   bushGeo.translate(0, 0.65, 0);
@@ -2288,7 +2284,7 @@ async function buildWorld() {
   scene.add(instanceBoxes(walls, wallMat, quality === "high"));
   scene.add(instanceBoxes(rails, railMat, false));
 
-  sun = new THREE.DirectionalLight(0xffc48a, 3.15);
+  sun = new THREE.DirectionalLight(0xffc078, 3.35);
   sun.castShadow = true;
   const shadow = quality === "high" ? 4096 : 1024;
   sun.shadow.mapSize.set(shadow, shadow);
@@ -2303,8 +2299,8 @@ async function buildWorld() {
   sun.shadow.radius = 2.4;
   scene.add(sun);
   scene.add(sun.target);
-  scene.add(new THREE.HemisphereLight(0xffd8b0, 0x3a4a40, 0.78));
-  scene.add(new THREE.AmbientLight(0xffd4aa, 0.20));
+  scene.add(new THREE.HemisphereLight(0xffd0a0, 0x2a3c44, 0.70));
+  scene.add(new THREE.AmbientLight(0xffcc96, 0.16));
 
   if (quality === "high") {
     csm = new CSM({
@@ -2364,8 +2360,8 @@ async function buildWorld() {
     luminanceSmoothing: 0.18,
     mipmapBlur: true,
   }));
-  effects.push(new HueSaturationEffect({ hue: -0.02, saturation: -0.08 }));
-  effects.push(new BrightnessContrastEffect({ brightness: 0.035, contrast: 0.09 }));
+  effects.push(new HueSaturationEffect({ hue: -0.035, saturation: -0.14 }));
+  effects.push(new BrightnessContrastEffect({ brightness: 0.02, contrast: 0.12 }));
   effects.push(new VignetteEffect({ offset: 0.34, darkness: 0.26 }));
   effects.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
   if (quality === "high") effects.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
@@ -2440,6 +2436,10 @@ async function placeCoastProps(loader) {
       put("assets/models/cc0/beach_bench.glb", beach.x - 1.6, beach.z, 1.2, 1);
       put("assets/models/ph/outdoor_table_chair_set_01.glb", beach.x + 2.1, beach.z - 0.4, 0.7, 1);
     }
+    if (quality === "high" && i % (step * 3) === 1) {
+      put("assets/models/cc0/parasol.glb", beach.x + s.tan.x * 3.2, beach.z + s.tan.z * 3.2, i * 0.4, 1.2);
+      put("assets/models/cc0/beach_bench.glb", beach.x + s.tan.x * 4.4 - 1.2, beach.z + s.tan.z * 4.4, 0.8, 1);
+    }
     if (i % (step * 5) === 0) {
       put("assets/models/cc0/kiosk.glb", inland.x + s.side.x * 3.4, inland.z + s.side.z * 3.4, Math.atan2(s.tan.x, s.tan.z), 1);
       put("assets/models/ph/outdoor_table_chair_set_01.glb", inland.x + s.side.x * 4.6, inland.z + s.side.z * 4.6, 0.5, 1);
@@ -2491,11 +2491,11 @@ async function placePeople(loader) {
   try { maleAnims = await loader.loadAsync(asset("assets/models/people/anims_male.glb")); } catch (err) { console.warn(err); }
   const clipOf = (pack, name) => pack && pack.animations.find((clip) => clip.name === name);
   const spots = [];
-  const step = quality === "high" ? 3 : 10;
+  const step = quality === "high" ? 3 : 10
   for (let i = 8; i < samples.length; i += step) {
     const s = samples[i];
-    const beach = hash(i * 1.7) > 0.34;
-    const lateral = beach ? -(ROAD_HALF + 6.8 + hash(i) * 4.0) : (ROAD_HALF + 2.4 + hash(i + 2) * 1.6);
+    const beach = hash(i * 1.7) > 0.28;
+    const lateral = beach ? -(ROAD_HALF + 6.4 + hash(i) * 5.2) : (ROAD_HALF + 2.4 + hash(i + 2) * 1.6);
     const along = (hash(i * 4.4) - 0.5) * 3.2;
     spots.push({
       p: s.p.clone().addScaledVector(s.side, lateral).addScaledVector(s.tan, along),
@@ -2547,7 +2547,6 @@ async function upgradeHighResTextures() {
     "rock_diff", "rock_nor",
     "forest_diff",
     "grass_diff",
-    "pavement_diff", "pavement_nor",
     "facade_a_diff", "facade_b_diff", "facade_c_diff", "facade_d_diff",
     "aerial_diff",
     "bark_diff",
@@ -3884,12 +3883,12 @@ async function boot() {
         return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 36;
       });
       const target = person ? person.root.position.clone().lerp(umbrella, 0.5) : umbrella;
-      const eye = target.clone().addScaledVector(s.side, 4.6).addScaledVector(s.tan, -7.4);
+      const eye = target.clone().addScaledVector(s.side, 7.2).addScaledVector(s.tan, -11.5);
       window.__peek = {
-        x: eye.x, y: 1.85, z: eye.z,
-        lx: target.x + s.tan.x * 2.4 - s.side.x * 3.4, ly: 1.05, lz: target.z + s.tan.z * 2.4 - s.side.z * 3.4,
+        x: eye.x, y: 2.15, z: eye.z,
+        lx: target.x + s.tan.x * 8.0 + s.side.x * 1.6, ly: 1.15, lz: target.z + s.tan.z * 8.0 + s.side.z * 1.6,
       };
-      camera.position.set(eye.x, 1.85, eye.z);
+      camera.position.set(eye.x, 2.15, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
