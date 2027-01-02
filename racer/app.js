@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102o";
+const STAMP = "20270102p";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1051,7 +1051,7 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         photoRock = mix(photoRock, rockTexB, 0.26);
         float rockGray = dot(photoRock, vec3(0.30, 0.52, 0.18));
         photoRock = mix(photoRock, vec3(rockGray), 0.88);
-        photoRock *= vec3(0.70, 0.71, 0.73);
+        photoRock *= vec3(0.82, 0.83, 0.85);
         float streak = pow(abs(sin(vPos.x * 0.018 + vPos.z * 0.007 + sin(elev * 0.006) * 1.4)), 0.32);
         streak = max(streak, pow(abs(sin(vPos.z * 0.024 + elev * 0.004)), 0.36));
         float crack = smoothstep(0.16, 0.70, abs(nTex.x) + abs(nTex.y));
@@ -1062,8 +1062,8 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 grassTex = texture2D(grassMap, vPos.xz * 0.034).rgb;
         vec3 forestTex = triplanar(aerialMap, vPos, w, 0.024);
         vec3 foliage = mix(grassTex, forestTex, 0.55);
-        foliage *= vec3(0.28, 0.42, 0.22);
-        foliage = mix(foliage, vec3(0.03, 0.10, 0.04), 0.42);
+        foliage *= vec3(0.34, 0.50, 0.26);
+        foliage = mix(foliage, vec3(0.04, 0.13, 0.05), 0.32);
         photoRock = mix(photoRock, vec3(rockGray * 0.78, rockGray * 0.79, rockGray * 0.81), 0.62);
         vec3 albedo = mix(foliage, photoRock, clamp(rockMask, 0.0, 1.0));
         float ndl = max(dot(n, normalize(uSun)), 0.0);
@@ -1181,7 +1181,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   group.add(mesh);
 
   const impostorMat = new THREE.MeshLambertMaterial({
-    map: makeTreeCardTexture(), alphaTest: 0.32, side: THREE.DoubleSide, color: 0x2c4a28, emissive: 0x061008,
+    map: makeTreeCardTexture(), alphaTest: 0.32, side: THREE.DoubleSide, color: 0x3a5c32, emissive: 0x0a160c,
   });
   const trunk = new THREE.CylinderGeometry(0.28, 0.46, 7.2, 5);
   trunk.translate(0, 3.6, 0);
@@ -1421,13 +1421,13 @@ function makeSunsetSky(hdr) {
       void main() {
         vec3 dir = normalize(vDir);
         vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
-        vec3 col = vec3(1.0) - exp(-hdr * 0.78);
-        col *= vec3(1.08, 0.94, 0.72);
-        col.b *= 0.78;
-        float horizon = 1.0 - smoothstep(-0.06, 0.34, dir.y);
-        col = mix(col, vec3(1.12, 0.70, 0.34), horizon * 0.38);
-        float hazeBand = 1.0 - smoothstep(0.0, 0.18, abs(dir.y));
-        col = mix(col, vec3(1.04, 0.74, 0.42), hazeBand * 0.28);
+        vec3 col = vec3(1.0) - exp(-hdr * 1.05);
+        col *= vec3(1.14, 0.98, 0.76);
+        col.b *= 0.82;
+        float horizon = 1.0 - smoothstep(-0.06, 0.36, dir.y);
+        col = mix(col, vec3(1.16, 0.74, 0.36), horizon * 0.34);
+        float hazeBand = 1.0 - smoothstep(0.0, 0.20, abs(dir.y));
+        col = mix(col, vec3(1.08, 0.76, 0.42), hazeBand * 0.26);
         float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 14.0);
         col += vec3(1.0, 0.72, 0.32) * sunGlow * 0.42;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
@@ -2180,7 +2180,7 @@ async function buildWorld() {
   samples = sampleTrack(quality === "high" ? 560 : 320);
 
   const asphalt = pbrArm(asphaltDiff, asphaltNor, asphaltArm, 4.4, {
-    color: 0xcbb89a, roughness: 0.58, metalness: 0.06, envMapIntensity: 0.92,
+    color: 0xd4c4ae, roughness: 0.76, metalness: 0.03, envMapIntensity: 0.58,
   });
   scene.add(ribbon(-ROAD_HALF, ROAD_HALF, ROAD_Y, asphalt));
 
@@ -2369,8 +2369,8 @@ async function buildWorld() {
   sun.shadow.radius = 2.4;
   scene.add(sun);
   scene.add(sun.target);
-  scene.add(new THREE.HemisphereLight(0xffd2a4, 0x24382f, 0.42));
-  scene.add(new THREE.AmbientLight(0xffd0a0, 0.08));
+  scene.add(new THREE.HemisphereLight(0xffd2a4, 0x2a4036, 0.58));
+  scene.add(new THREE.AmbientLight(0xffd0a0, 0.12));
 
   if (quality === "high") {
     csm = new CSM({
@@ -2415,7 +2415,7 @@ async function buildWorld() {
     mipmapBlur: true,
   }));
   effects.push(new HueSaturationEffect({ hue: -0.03, saturation: -0.12 }));
-  effects.push(new BrightnessContrastEffect({ brightness: -0.01, contrast: 0.12 }));
+  effects.push(new BrightnessContrastEffect({ brightness: 0.03, contrast: 0.10 }));
   effects.push(new VignetteEffect({ offset: 0.32, darkness: 0.30 }));
   effects.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
   if (quality === "high") effects.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
@@ -3899,11 +3899,25 @@ async function boot() {
       $("title").hidden = true;
       $("hud").hidden = true;
       $("results").hidden = true;
-      placeCar(cars[0], 0.08, 0);
+      placeCar(cars[0], 0.24, 0);
       cars.forEach((car, i) => {
-        if (!car.player) placeCar(car, 0.08 - 0.045 * i, car.lane);
+        if (!car.player) placeCar(car, 0.24 - 0.045 * i, car.lane + 8);
       });
-      updateCamera(1);
+      const car = cars[0];
+      const fx = Math.sin(car.heading);
+      const fz = Math.cos(car.heading);
+      const side = new THREE.Vector3(fz, 0, -fx);
+      mode = "peek";
+      window.__peek = {
+        x: car.x + fx * 2.6 - side.x * 3.8,
+        y: 0.62,
+        z: car.z + fz * 2.6 - side.z * 3.8,
+        lx: car.x - fx * 0.2,
+        ly: 0.22,
+        lz: car.z - fz * 0.2,
+      };
+      camera.position.set(window.__peek.x, window.__peek.y, window.__peek.z);
+      camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     beach() {
       $("title").hidden = true;
