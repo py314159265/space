@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102z";
+const STAMP = "20270102aa";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1272,14 +1272,14 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
   // x=222, z=414. The near cluster is framed by the title and seafront
   // cameras; the farther range stays off the road.
   const peaks = [
-    [720, 920, 468, 286, 1.2],
-    [900, 1040, 378, 228, 1.9],
-    [840, 1120, 352, 210, 1.7],
-    [1020, 1100, 448, 268, 2.5],
-    [980, 1220, 366, 218, 2.4],
-    [1120, 1240, 432, 256, 3.6],
-    [1200, 1160, 392, 232, 4.8],
-    [1080, 1320, 344, 204, 5.5],
+    [610, 830, 486, 292, 1.2],
+    [800, 980, 392, 236, 1.9],
+    [760, 1060, 364, 216, 1.7],
+    [940, 1040, 458, 274, 2.5],
+    [900, 1160, 376, 224, 2.4],
+    [1040, 1180, 442, 262, 3.6],
+    [1120, 1100, 402, 238, 4.8],
+    [1000, 1260, 354, 210, 5.5],
   ];
   peaks.forEach(([x, z, height, radius, seed]) => {
     const mesh = new THREE.Mesh(makeDomeGeometry(radius, height, seed, segs), mat);
@@ -1362,17 +1362,18 @@ function makeSunsetSky(hdr) {
       void main() {
         vec3 dir = normalize(vDir);
         vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
-        vec3 col = hdr / (hdr + vec3(0.92));
-        col *= vec3(1.10, 1.00, 0.86);
-        float up = smoothstep(0.08, 0.72, dir.y);
-        col = mix(col, vec3(0.38, 0.50, 0.68), up * 0.28);
-        float horizon = 1.0 - smoothstep(-0.06, 0.28, dir.y);
-        col = mix(col, vec3(1.16, 0.70, 0.38), horizon * 0.34);
-        float hazeBand = 1.0 - smoothstep(0.0, 0.18, abs(dir.y));
-        col = mix(col, vec3(1.08, 0.74, 0.46), hazeBand * 0.28);
-        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 18.0);
-        col += vec3(1.0, 0.74, 0.40) * sunGlow * 0.42;
-        col = mix(col, col * vec3(1.06, 0.96, 0.86), 0.16);
+        vec3 photo = hdr / (hdr + vec3(0.55));
+        float up = smoothstep(-0.02, 0.62, dir.y);
+        vec3 zenith = vec3(0.46, 0.58, 0.74);
+        vec3 horizonCol = vec3(1.18, 0.74, 0.42);
+        vec3 col = mix(horizonCol, zenith, up);
+        col = mix(col, photo * vec3(1.08, 0.98, 0.86), 0.42);
+        float hazeBand = 1.0 - smoothstep(0.0, 0.20, abs(dir.y));
+        col = mix(col, vec3(1.12, 0.78, 0.50), hazeBand * 0.38);
+        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 28.0);
+        float sunCore = pow(max(dot(dir, normalize(uSun)), 0.0), 180.0);
+        col += vec3(1.0, 0.78, 0.46) * sunGlow * 0.55;
+        col += vec3(1.0, 0.92, 0.72) * sunCore * 1.4;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
         col += (dither - 0.5) * 0.0016;
         gl_FragColor = vec4(col, 1.0);
@@ -1473,19 +1474,21 @@ function makePhotoWater(normalMap) {
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
-     vec3 shallowCol = vec3(0.035, 0.14, 0.24);
-     vec3 deepCol = vec3(0.006, 0.038, 0.10);
-     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.35));
-     float foamBand = smoothstep(0.74, 0.98, shore);
-     float foamWave = 0.45 + 0.55 * abs(sin(worldPosition.x * 0.21 + worldPosition.z * 0.17 + time * 1.4));
-     float foam = foamBand * foamWave * (0.42 + 0.58 * abs(noise.x));
-     float fres = pow(1.0 - max(dot(normalize(eye - worldPosition.xyz), surfaceNormal), 0.0), 2.8);
-     vec3 refl = reflectionSample * vec3(0.62, 0.72, 0.88);
-     vec3 outgoingLight = mix(depthCol, refl, 0.12 + fres * 0.46);
-     outgoingLight = mix(outgoingLight, depthCol * vec3(0.7, 1.05, 1.35), 0.28);
-     outgoingLight += specularLight * vec3(1.0, 0.88, 0.64) * 0.62;
-     outgoingLight += vec3(0.55, 0.62, 0.70) * pow(max(noise.y, 0.0), 3.0) * 0.08;
-     outgoingLight = mix(outgoingLight, vec3(0.88, 0.91, 0.90), clamp(foam, 0.0, 0.86));`,
+     vec3 shallowCol = vec3(0.02, 0.16, 0.28);
+     vec3 deepCol = vec3(0.004, 0.045, 0.12);
+     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.2));
+     float wave = 0.5 + 0.5 * sin(worldPosition.x * 0.18 + worldPosition.z * 0.11 + time * 1.1);
+     depthCol *= 0.86 + 0.18 * wave;
+     float foamBand = smoothstep(0.70, 0.97, shore);
+     float foamWave = 0.40 + 0.60 * abs(sin(worldPosition.x * 0.24 + worldPosition.z * 0.19 + time * 1.6));
+     float foam = foamBand * foamWave * (0.45 + 0.55 * abs(noise.x));
+     float fres = pow(1.0 - max(dot(normalize(eye - worldPosition.xyz), surfaceNormal), 0.0), 3.2);
+     vec3 skyRef = vec3(0.42, 0.58, 0.74);
+     vec3 outgoingLight = mix(depthCol, skyRef, 0.08 + fres * 0.28);
+     outgoingLight += reflectionSample * vec3(0.10, 0.16, 0.24) * (0.10 + fres * 0.22);
+     outgoingLight += specularLight * vec3(1.0, 0.86, 0.58) * 0.85;
+     outgoingLight += vec3(0.35, 0.48, 0.62) * pow(max(abs(noise.x) + abs(noise.y), 0.0), 2.0) * 0.06;
+     outgoingLight = mix(outgoingLight, vec3(0.90, 0.93, 0.92), clamp(foam, 0.0, 0.88));`,
     );
   water.material.needsUpdate = true;
   oceanWater = water;
@@ -2138,8 +2141,10 @@ async function buildWorld() {
   samples = sampleTrack(quality === "high" ? 560 : 320);
 
   const asphalt = pbrArm(asphaltDiff, asphaltNor, asphaltArm, 3.8, {
-    color: 0xfff4e4, roughness: 0.70, metalness: 0.025, envMapIntensity: 0.38,
+    color: 0xfff6ea, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.22,
   });
+  asphalt.roughnessMap = null;
+  asphalt.metalnessMap = null;
   asphalt.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
@@ -2348,7 +2353,7 @@ async function buildWorld() {
       mode: "practical",
       shadowMapSize: 2048,
       lightDirection: sunDir.clone().multiplyScalar(-1),
-      lightIntensity: 2.55,
+      lightIntensity: 2.15,
     });
     csm.fade = true;
     sun.castShadow = false;
@@ -2398,8 +2403,8 @@ async function buildWorld() {
     luminanceSmoothing: 0.18,
     mipmapBlur: true,
   }));
-  effects.push(new HueSaturationEffect({ hue: -0.018, saturation: -0.07 }));
-  effects.push(new BrightnessContrastEffect({ brightness: 0.035, contrast: 0.08 }));
+  effects.push(new HueSaturationEffect({ hue: -0.012, saturation: -0.05 }));
+  effects.push(new BrightnessContrastEffect({ brightness: 0.02, contrast: 0.10 }));
   effects.push(new VignetteEffect({ offset: 0.36, darkness: 0.22 }));
   effects.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
   if (quality === "high") effects.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
@@ -3954,8 +3959,8 @@ async function boot() {
       const step = quality === "high" ? 16 : 36;
       const s = samples[Math.min(samples.length - 1, step)] || samples[0];
       const sand = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 9.6));
-      const eye = sand.clone().addScaledVector(s.tan, -7.4).addScaledVector(s.side, -2.8);
-      const look = sand.clone().addScaledVector(s.tan, 8.5).addScaledVector(s.side, 1.6);
+      const eye = sand.clone().addScaledVector(s.tan, -4.2).addScaledVector(s.side, -4.6);
+      const look = sand.clone().addScaledVector(s.tan, 9.5).addScaledVector(s.side, 2.4);
       window.__peek = {
         x: eye.x, y: 1.72, z: eye.z,
         lx: look.x, ly: 1.15, lz: look.z,
