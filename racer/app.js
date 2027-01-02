@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102s";
+const STAMP = "20270102t";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1185,7 +1185,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   // boulevard so the granite skyline rises behind the towers and stays off the road.
   // Keep the DEM inland of the boulevard. A tighter footprint lets the
   // rounded granite sit just behind the Zona Sul towers instead of a far brown blob.
-  mesh.position.set(860, -18, 860);
+  mesh.position.set(1240, -22, 1240);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
   mesh.userData.terrain = true;
@@ -1371,14 +1371,14 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
   // x=222, z=414. The near cluster is framed by the title and seafront
   // cameras; the farther range stays off the road.
   const peaks = [
-    [760, 980, 292, 198, 1.2],
-    [900, 1080, 268, 176, 1.9],
-    [980, 1180, 254, 168, 1.7],
-    [1120, 1120, 318, 214, 2.5],
-    [1080, 1280, 262, 172, 2.4],
-    [1240, 1320, 336, 220, 3.6],
-    [1360, 1240, 288, 190, 4.8],
-    [1180, 1420, 250, 164, 5.5],
+    [700, 900, 286, 196, 1.2],
+    [820, 980, 258, 172, 1.9],
+    [760, 1060, 248, 164, 1.7],
+    [940, 1040, 312, 208, 2.5],
+    [900, 1160, 254, 168, 2.4],
+    [1040, 1180, 328, 214, 3.6],
+    [1120, 1100, 276, 184, 4.8],
+    [1000, 1280, 242, 160, 5.5],
   ];
   peaks.forEach(([x, z, height, radius, seed]) => {
     const mesh = new THREE.Mesh(makeDomeGeometry(radius, height, seed, segs), mat);
@@ -1388,6 +1388,39 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
     mesh.frustumCulled = false;
     group.add(mesh);
   });
+  const impostorMat = new THREE.MeshLambertMaterial({
+    map: makeTreeCardTexture(), alphaTest: 0.28, side: THREE.DoubleSide, color: 0x243820, emissive: 0x061008,
+  });
+  const trunk = new THREE.CylinderGeometry(0.28, 0.46, 7.2, 5);
+  trunk.translate(0, 3.6, 0);
+  const canopyBits = [trunk];
+  for (let k = 0; k < 7; k++) {
+    const leaf = new THREE.PlaneGeometry(12.4, 10.6);
+    leaf.translate(0, 8.8 + (k % 3) * 0.8, 0);
+    leaf.rotateY((k / 7) * Math.PI);
+    leaf.rotateX(0.18 * ((k % 2) * 2 - 1));
+    canopyBits.push(leaf);
+  }
+  const card = mergeGeometries(canopyBits);
+  const perPeak = quality === "high" ? 160 : 36;
+  const trees = new THREE.InstancedMesh(card, impostorMat, peaks.length * perPeak);
+  const dummy = new THREE.Object3D();
+  let placed = 0;
+  peaks.forEach(([x, z, height, radius], pi) => {
+    for (let i = 0; i < perPeak; i++) {
+      const a = hash(pi * 19.1 + i * 1.7) * Math.PI * 2;
+      const r = radius * (0.70 + hash(pi * 7.3 + i) * 0.46);
+      const y = Math.max(0, (1 - r / (radius * 1.16)) * height * 0.22);
+      dummy.position.set(x + Math.cos(a) * r, y, z + Math.sin(a) * r * 0.86);
+      dummy.rotation.set(0, hash(pi + i) * Math.PI * 2, 0);
+      dummy.scale.setScalar(1.2 + hash(pi * 3 + i) * 1.6);
+      dummy.updateMatrix();
+      trees.setMatrixAt(placed++, dummy.matrix);
+    }
+  });
+  trees.count = placed;
+  trees.castShadow = false;
+  group.add(trees);
   group.userData.peakMat = mat;
   return group;
 }
@@ -1431,11 +1464,11 @@ function makeSunsetSky(hdr) {
         vec3 col = hdr / (hdr + vec3(1.45));
         col *= vec3(1.06, 0.98, 0.90);
         float up = smoothstep(0.06, 0.58, dir.y);
-        col = mix(col, vec3(0.42, 0.58, 0.78), up * 0.28);
-        float horizon = 1.0 - smoothstep(-0.04, 0.28, dir.y);
-        col = mix(col, vec3(1.02, 0.70, 0.40), horizon * 0.34);
-        float hazeBand = 1.0 - smoothstep(0.0, 0.16, abs(dir.y));
-        col = mix(col, vec3(0.98, 0.74, 0.46), hazeBand * 0.32);
+        col = mix(col, vec3(0.38, 0.54, 0.74), up * 0.36);
+        float horizon = 1.0 - smoothstep(-0.04, 0.26, dir.y);
+        col = mix(col, vec3(1.04, 0.68, 0.36), horizon * 0.42);
+        float hazeBand = 1.0 - smoothstep(0.0, 0.15, abs(dir.y));
+        col = mix(col, vec3(1.00, 0.72, 0.42), hazeBand * 0.38);
         float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 18.0);
         col += vec3(1.0, 0.74, 0.36) * sunGlow * 0.36;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
@@ -1538,15 +1571,15 @@ function makePhotoWater(normalMap) {
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
-     vec3 shallowCol = vec3(0.02, 0.09, 0.16);
-     vec3 deepCol = vec3(0.006, 0.03, 0.08);
+     vec3 shallowCol = vec3(0.015, 0.07, 0.14);
+     vec3 deepCol = vec3(0.004, 0.022, 0.07);
      vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.15));
-     float foamBand = smoothstep(0.72, 0.97, shore);
-     float foam = foamBand * (0.45 + 0.55 * abs(noise.x));
-     albedo = min(albedo, vec3(0.18));
-     vec3 outgoingLight = mix(albedo, depthCol, 0.76);
-     outgoingLight += reflectionSample * 0.16;
-     outgoingLight += specularLight * 0.55;
+     float foamBand = smoothstep(0.70, 0.96, shore);
+     float foam = foamBand * (0.48 + 0.52 * abs(noise.x));
+     albedo = min(albedo, vec3(0.12));
+     vec3 outgoingLight = mix(albedo, depthCol, 0.84);
+     outgoingLight += reflectionSample * 0.10;
+     outgoingLight += specularLight * 0.48;
      outgoingLight = mix(outgoingLight, vec3(0.86, 0.88, 0.86), clamp(foam, 0.0, 0.78));`,
     );
   water.material.needsUpdate = true;
