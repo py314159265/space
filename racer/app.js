@@ -18,7 +18,8 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102m";
+const STAMP = "20270102o";
+const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
 const $ = (id) => document.getElementById(id);
@@ -31,7 +32,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xe4b888, 0.00022);
+scene.fog = new THREE.FogExp2(0xd8b07a, 0.00028);
 const camera = new THREE.PerspectiveCamera(58, 1, 0.55, 14000);
 
 const keys = new Set();
@@ -845,20 +846,41 @@ function makeCar(color, index) {
   const holder = new THREE.Group();
   holder.add(root);
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.4, 6.4),
+    new THREE.PlaneGeometry(5.1, 7.2),
     new THREE.MeshBasicMaterial({
-      map: makeContactShadowTexture(), transparent: true, depthWrite: false, opacity: 1,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      map: makeContactShadowTexture(), transparent: true, depthWrite: false, opacity: 0.92,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      toneMapped: false,
     }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.024;
-  shadow.renderOrder = 2;
+  shadow.position.y = 0.006;
+  shadow.renderOrder = 3;
   holder.add(shadow);
   holder.userData.wheels = root.userData.wheels;
   holder.userData.brakes = root.userData.brakes;
   holder.userData.body = root;
   holder.userData.contact = shadow;
+  holder.updateMatrixWorld(true);
+  let wheelBottom = Infinity;
+  for (const wheel of root.userData.wheels || []) {
+    const box = new THREE.Box3().setFromObject(wheel.wheel);
+    wheelBottom = Math.min(wheelBottom, box.min.y);
+  }
+  if (!Number.isFinite(wheelBottom)) {
+    const box = new THREE.Box3().setFromObject(root);
+    wheelBottom = box.min.y;
+  }
+  holder.userData.ride = ROAD_Y - wheelBottom + 0.004;
+  if (csm) {
+    holder.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (mat && mat.isMeshStandardMaterial) csm.setupMaterial(mat);
+      }
+    });
+  }
   return holder;
 }
 
@@ -1028,32 +1050,32 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 photoRock = mix(rockTex, aerialTex, 0.28);
         photoRock = mix(photoRock, rockTexB, 0.26);
         float rockGray = dot(photoRock, vec3(0.30, 0.52, 0.18));
-        photoRock = mix(photoRock, vec3(rockGray), 0.78);
-        photoRock *= vec3(0.78, 0.79, 0.80);
-        float streak = pow(abs(sin(vPos.x * 0.021 + vPos.z * 0.009 + sin(elev * 0.007) * 1.6)), 0.28);
-        streak = max(streak, pow(abs(sin(vPos.z * 0.027 + elev * 0.005)), 0.34));
+        photoRock = mix(photoRock, vec3(rockGray), 0.88);
+        photoRock *= vec3(0.70, 0.71, 0.73);
+        float streak = pow(abs(sin(vPos.x * 0.018 + vPos.z * 0.007 + sin(elev * 0.006) * 1.4)), 0.32);
+        streak = max(streak, pow(abs(sin(vPos.z * 0.024 + elev * 0.004)), 0.36));
         float crack = smoothstep(0.16, 0.70, abs(nTex.x) + abs(nTex.y));
-        photoRock *= 1.0 - crack * 0.18;
-        photoRock = mix(photoRock, photoRock * vec3(0.42, 0.43, 0.45), streak * smoothstep(0.28, 0.72, slope) * 0.55);
-        float rockMask = smoothstep(0.18, 0.46, slope);
-        rockMask = max(rockMask, smoothstep(90.0, 170.0, elev));
+        photoRock *= 1.0 - crack * 0.16;
+        photoRock = mix(photoRock, photoRock * vec3(0.38, 0.39, 0.41), streak * smoothstep(0.22, 0.68, slope) * 0.62);
+        float rockMask = smoothstep(0.16, 0.42, slope);
+        rockMask = max(rockMask, smoothstep(78.0, 150.0, elev));
         vec3 grassTex = texture2D(grassMap, vPos.xz * 0.034).rgb;
         vec3 forestTex = triplanar(aerialMap, vPos, w, 0.024);
-        vec3 foliage = mix(grassTex, forestTex, 0.48);
-        foliage *= vec3(0.42, 0.58, 0.34);
-        foliage = mix(foliage, vec3(0.05, 0.16, 0.06), 0.28);
-        photoRock = mix(photoRock, vec3(rockGray * 0.92, rockGray * 0.93, rockGray * 0.95), 0.55);
+        vec3 foliage = mix(grassTex, forestTex, 0.55);
+        foliage *= vec3(0.28, 0.42, 0.22);
+        foliage = mix(foliage, vec3(0.03, 0.10, 0.04), 0.42);
+        photoRock = mix(photoRock, vec3(rockGray * 0.78, rockGray * 0.79, rockGray * 0.81), 0.62);
         vec3 albedo = mix(foliage, photoRock, clamp(rockMask, 0.0, 1.0));
         float ndl = max(dot(n, normalize(uSun)), 0.0);
-        float wrap = ndl * 0.74 + 0.20;
-        float hemi = n.y * 0.22 + 0.32;
+        float wrap = ndl * 0.62 + 0.22;
+        float hemi = n.y * 0.20 + 0.30;
         float spec = pow(max(dot(reflect(-normalize(uSun), n), normalize(cameraPosition - vPos)), 0.0), mix(14.0, 42.0, 1.0 - rough));
-        vec3 col = albedo * (vec3(0.58, 0.60, 0.64) * hemi + vec3(1.22, 1.02, 0.74) * wrap);
-        col += uSunColor * spec * 0.08 * rockMask;
+        vec3 col = albedo * (vec3(0.52, 0.55, 0.58) * hemi + vec3(1.08, 0.96, 0.78) * wrap);
+        col += uSunColor * spec * 0.06 * rockMask;
         float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        float haze = smoothstep(480.0, 1800.0, vFogDepth);
-        vec3 hazeCol = mix(fogColor, vec3(0.90, 0.72, 0.46), 0.36);
-        col = mix(col, hazeCol, clamp(fogFactor * 0.28 + haze * 0.64, 0.0, 0.82));
+        float haze = smoothstep(620.0, 2100.0, vFogDepth);
+        vec3 hazeCol = mix(fogColor, vec3(0.78, 0.66, 0.48), 0.42);
+        col = mix(col, hazeCol, clamp(fogFactor * 0.18 + haze * 0.46, 0.0, 0.62));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -1148,7 +1170,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   const mesh = new THREE.Mesh(geo, mat);
   // DEM peaks sit on the left of the heightmap. Place that mass inland of the
   // boulevard so the granite skyline rises behind the towers and stays off the road.
-  mesh.position.set(1120, -38, 1020);
+  mesh.position.set(1280, -46, 1180);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
   mesh.userData.terrain = true;
@@ -1159,7 +1181,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
   group.add(mesh);
 
   const impostorMat = new THREE.MeshLambertMaterial({
-    map: makeTreeCardTexture(), alphaTest: 0.28, side: THREE.DoubleSide, color: 0x3d5a34, emissive: 0x081208,
+    map: makeTreeCardTexture(), alphaTest: 0.32, side: THREE.DoubleSide, color: 0x2c4a28, emissive: 0x061008,
   });
   const trunk = new THREE.CylinderGeometry(0.28, 0.46, 7.2, 5);
   trunk.translate(0, 3.6, 0);
@@ -1180,10 +1202,10 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
     const u = hash(i * 3.1);
     const v = hash(i * 7.7 + 2.2);
     const h = sampleH(u, v);
-    if (h < 0.03 || h > 0.58) continue;
+    if (h < 0.025 || h > 0.46) continue;
     const hx = sampleH(Math.min(1, u + 0.012), v) - sampleH(Math.max(0, u - 0.012), v);
     const hz = sampleH(u, Math.min(1, v + 0.012)) - sampleH(u, Math.max(0, v - 0.012));
-    if (Math.hypot(hx, hz) > 0.20) continue;
+    if (Math.hypot(hx, hz) > 0.16) continue;
     const edge = Math.min(u, 1 - u, v, 1 - v);
     if (edge < 0.10) continue;
     const cluster = 1 + (hash(i * 1.9) > 0.45 ? 2 : 0);
@@ -1197,7 +1219,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
       const y = mesh.position.y + heightLut[iz * gridW + ix];
       dummy.position.set(x, y, z);
       dummy.rotation.set(0, hash(i + c) * Math.PI * 2, 0);
-      dummy.scale.setScalar(0.95 + hash(i + 9 + c) * 1.35);
+      dummy.scale.setScalar(1.15 + hash(i + 9 + c) * 1.55);
       dummy.updateMatrix();
       trees.setMatrixAt(placed++, dummy.matrix);
     }
@@ -1400,14 +1422,14 @@ function makeSunsetSky(hdr) {
         vec3 dir = normalize(vDir);
         vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
         vec3 col = vec3(1.0) - exp(-hdr * 0.78);
-        col *= vec3(1.18, 0.90, 0.46);
-        col.b *= 0.58;
-        float horizon = 1.0 - smoothstep(-0.08, 0.40, dir.y);
-        col = mix(col, vec3(1.16, 0.68, 0.26), horizon * 0.64);
-        float hazeBand = 1.0 - smoothstep(0.0, 0.24, abs(dir.y));
-        col = mix(col, vec3(1.08, 0.72, 0.36), hazeBand * 0.40);
-        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 10.0);
-        col += vec3(1.0, 0.68, 0.26) * sunGlow * 0.38;
+        col *= vec3(1.08, 0.94, 0.72);
+        col.b *= 0.78;
+        float horizon = 1.0 - smoothstep(-0.06, 0.34, dir.y);
+        col = mix(col, vec3(1.12, 0.70, 0.34), horizon * 0.38);
+        float hazeBand = 1.0 - smoothstep(0.0, 0.18, abs(dir.y));
+        col = mix(col, vec3(1.04, 0.74, 0.42), hazeBand * 0.28);
+        float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 14.0);
+        col += vec3(1.0, 0.72, 0.32) * sunGlow * 0.42;
         float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
         col += (dither - 0.5) * 0.0016;
         gl_FragColor = vec4(col, 1.0);
@@ -1510,13 +1532,14 @@ function makePhotoWater(normalMap) {
       `float shore = clamp(vShore, 0.0, 1.0);
      vec3 shallowCol = vec3(0.02, 0.12, 0.20);
      vec3 deepCol = vec3(0.002, 0.012, 0.045);
-     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 0.55));
-     float foamBand = smoothstep(0.58, 0.96, shore);
-     float foam = foamBand * (0.42 + 0.58 * abs(noise.x));
+     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.35));
+     float foamBand = smoothstep(0.86, 0.99, shore);
+     float foam = foamBand * (0.35 + 0.65 * abs(noise.x));
      albedo = min(albedo, vec3(0.28));
-     vec3 outgoingLight = mix(albedo, depthCol, 0.97);
-     outgoingLight += specularLight * 0.45;
-     outgoingLight = mix(outgoingLight, vec3(0.86, 0.90, 0.90), clamp(foam, 0.0, 0.78));`,
+     vec3 outgoingLight = mix(albedo, depthCol, 0.74);
+     outgoingLight += reflectionSample * 0.16;
+     outgoingLight += specularLight * 0.55;
+     outgoingLight = mix(outgoingLight, vec3(0.72, 0.80, 0.82), clamp(foam, 0.0, 0.62));`,
     );
   water.material.needsUpdate = true;
   oceanWater = water;
@@ -1693,7 +1716,7 @@ function dressPalmMaterial(src) {
   mat.roughness = Math.max(mat.roughness || 0.7, 0.78);
   const trunkMat = /trunk|bark|stem/i.test(mat.name || "");
   if (!trunkMat) {
-    mat.color = new THREE.Color(0x243f22);
+    mat.color = new THREE.Color(0x3d5c34);
     mat.roughness = 0.9;
     mat.metalness = 0;
   }
@@ -1719,7 +1742,7 @@ function dressPalmMaterial(src) {
     if (!trunkMat) {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.34, 0.50, 0.26);",
+        "#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.62, 0.78, 0.50);",
       );
     }
   };
@@ -1750,7 +1773,7 @@ function instancePalmParts(parts, spots) {
       dummy.position.set(spot.p.x, 0, spot.p.z);
       dummy.rotation.set(0.03 * ((i % 5) - 2), spot.yaw, 0.02 * ((i % 3) - 1));
       const trunk = /trunk|bark|stem/i.test(part.material.name || "");
-      dummy.scale.set(spot.scale * (trunk ? 1.32 : 1.42), spot.scale * (trunk ? 1.08 : 1.12), spot.scale * (trunk ? 1.32 : 1.42));
+      dummy.scale.set(spot.scale * (trunk ? 1.38 : 1.58), spot.scale * (trunk ? 1.10 : 1.16), spot.scale * (trunk ? 1.38 : 1.58));
       dummy.updateMatrix();
       placed.multiplyMatrices(dummy.matrix, part.localMatrix);
       mesh.setMatrixAt(i, placed);
@@ -1805,12 +1828,12 @@ function makeBuildings(facades) {
     if (i < 16) continue;
     if (hash(i * 1.13) < 0.12) continue;
     const s = samples[i];
-    const floors = 4 + Math.floor(hash(i * 3.1) * 22);
+    const floors = 6 + Math.floor(hash(i * 3.1) * 28);
     const h = 3.15 * floors;
-    const w = 9 + hash(i * 1.7) * 14;
-    const d = 9 + hash(i * 2.3) * 10;
+    const w = 8 + hash(i * 1.7) * 16;
+    const d = 8 + hash(i * 2.3) * 12;
     const facade = facades[Math.floor(hash(i * 5.5) * facades.length) % facades.length];
-    const p = s.p.clone().addScaledVector(s.side, ROAD_HALF + 30 + d * 0.5 + hash(i * 2.2) * 8);
+    const p = s.p.clone().addScaledVector(s.side, ROAD_HALF + 44 + d * 0.5 + hash(i * 2.2) * 10);
     spots.push({
       p: new THREE.Vector3(p.x, h / 2, p.z),
       yaw: Math.atan2(s.tan.x, s.tan.z),
@@ -1825,7 +1848,7 @@ function makeBuildings(facades) {
       const floors2 = 5 + Math.floor(hash(i * 4.4) * 10);
       const h2 = 3.15 * floors2;
       const facade2 = facades[Math.floor(hash(i * 6.1) * facades.length) % facades.length];
-      const p2 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 48 + d + hash(i * 3.8) * 10);
+      const p2 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 64 + d + hash(i * 3.8) * 12);
       spots.push({
         p: new THREE.Vector3(p2.x, h2 / 2, p2.z),
         yaw: Math.atan2(s.tan.x, s.tan.z) + (hash(i) - 0.5) * 0.16,
@@ -1840,7 +1863,7 @@ function makeBuildings(facades) {
     if (quality === "high" && i % (stride * 2) === 0) {
       const floors3 = 10 + Math.floor(hash(i * 7.2) * 6);
       const h3 = 3.15 * floors3;
-      const p3 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 78 + d);
+      const p3 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 96 + d);
       spots.push({
         p: new THREE.Vector3(p3.x, h3 / 2, p3.z),
         yaw: Math.atan2(s.tan.x, s.tan.z) - 0.05,
@@ -1856,7 +1879,7 @@ function makeBuildings(facades) {
       const floors4 = 12 + Math.floor(hash(i * 8.6) * 22);
       const h4 = 3.2 * floors4;
       const facade4 = facades[Math.floor(hash(i * 9.4) * facades.length) % facades.length];
-      const p4 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 86 + d * 0.4 + hash(i * 4.1) * 12);
+      const p4 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 108 + d * 0.4 + hash(i * 4.1) * 14);
       spots.push({
         p: new THREE.Vector3(p4.x, h4 / 2, p4.z),
         yaw: Math.atan2(s.tan.x, s.tan.z) + (hash(i * 1.4) - 0.5) * 0.2,
@@ -2052,7 +2075,7 @@ function facadeMaterial(diff, nor, emit, repeatY) {
 
 async function buildWorld() {
   ktx2Loader.detectSupport(renderer);
-  const texRoot = "assets/tex1k";
+  const texRoot = quality === "high" ? "assets/tex2k" : "assets/tex1k";
   const [
     asphaltDiff, asphaltNor, asphaltArm,
     sandDiff, sandNor, sandArm,
@@ -2157,12 +2180,12 @@ async function buildWorld() {
   samples = sampleTrack(quality === "high" ? 560 : 320);
 
   const asphalt = pbrArm(asphaltDiff, asphaltNor, asphaltArm, 4.4, {
-    color: 0xf0dcc0, roughness: 0.38, metalness: 0.10, envMapIntensity: 1.35,
+    color: 0xcbb89a, roughness: 0.58, metalness: 0.06, envMapIntensity: 0.92,
   });
-  scene.add(ribbon(-ROAD_HALF, ROAD_HALF, 0.03, asphalt));
+  scene.add(ribbon(-ROAD_HALF, ROAD_HALF, ROAD_Y, asphalt));
 
   const wear = new THREE.MeshStandardMaterial({
-    map: tirewear, transparent: true, opacity: 0.72, roughness: 0.78, depthWrite: false,
+    map: tirewear, transparent: true, opacity: 0.34, roughness: 0.78, depthWrite: false,
   });
   tirewear.wrapS = tirewear.wrapT = THREE.RepeatWrapping;
   tirewear.repeat.set(0.18, 0.08);
@@ -2391,8 +2414,8 @@ async function buildWorld() {
     luminanceSmoothing: 0.18,
     mipmapBlur: true,
   }));
-  effects.push(new HueSaturationEffect({ hue: -0.04, saturation: -0.08 }));
-  effects.push(new BrightnessContrastEffect({ brightness: 0.02, contrast: 0.16 }));
+  effects.push(new HueSaturationEffect({ hue: -0.03, saturation: -0.12 }));
+  effects.push(new BrightnessContrastEffect({ brightness: -0.01, contrast: 0.12 }));
   effects.push(new VignetteEffect({ offset: 0.32, darkness: 0.30 }));
   effects.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
   if (quality === "high") effects.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
@@ -2400,7 +2423,7 @@ async function buildWorld() {
 
   await placeCoastProps(loader);
   await placePeople(loader);
-  if (quality === "high") upgradeHighResTextures();
+  if (quality === "high") { /* high quality already loads the 2k maps */ }
 }
 
 async function placeCoastProps(loader) {
@@ -2462,7 +2485,7 @@ async function placeCoastProps(loader) {
       put("assets/models/ph/shrub_02.glb", inland.x + s.side.x * 2.2, inland.z + s.side.z * 2.2, i * 0.3, 1.05);
       put("assets/models/ph/fern_02.glb", inland.x + s.side.x * 2.8, inland.z + s.side.z * 2.8, i * 0.5, 1);
     }
-    if (i % (step * 3) === 0) {
+    if (i % (step * 2) === 0) {
       put("assets/models/cc0/parasol.glb", beach.x, beach.z, i * 0.2, 1.35);
       put("assets/models/cc0/beach_bench.glb", beach.x - 1.6, beach.z, 1.2, 1);
       put("assets/models/ph/outdoor_table_chair_set_01.glb", beach.x + 2.1, beach.z - 0.4, 0.7, 1);
@@ -2518,11 +2541,11 @@ async function placePeople(loader) {
   try { maleAnims = await loader.loadAsync(asset("assets/models/people/anims_male.glb")); } catch (err) { console.warn(err); }
   const clipOf = (pack, name) => pack && pack.animations.find((clip) => clip.name === name);
   const spots = [];
-  const step = quality === "high" ? 5 : 14;
+  const step = quality === "high" ? 4 : 12;
   for (let i = 8; i < samples.length; i += step) {
     const s = samples[i];
-    const beach = hash(i * 1.7) > 0.42;
-    const lateral = beach ? -(ROAD_HALF + 7.4 + hash(i) * 3.2) : (ROAD_HALF + 2.6 + hash(i + 2) * 1.4);
+    const beach = hash(i * 1.7) > 0.34;
+    const lateral = beach ? -(ROAD_HALF + 6.8 + hash(i) * 4.0) : (ROAD_HALF + 2.4 + hash(i + 2) * 1.6);
     const along = (hash(i * 4.4) - 0.5) * 3.2;
     spots.push({
       p: s.p.clone().addScaledVector(s.side, lateral).addScaledVector(s.tan, along),
@@ -2666,7 +2689,7 @@ function gridCar(car) {
 }
 
 function syncMesh(car, dt) {
-  const ride = 0.012;
+  const ride = car.mesh.userData.ride ?? ROAD_Y;
   car.mesh.position.set(car.x, ride, car.z);
   car.mesh.rotation.y = car.heading;
   const wantRoll = THREE.MathUtils.clamp(-car.steer * Math.min(0.09, car.speed * 0.0024) - car.slip * 0.012, -0.08, 0.08);
@@ -2675,6 +2698,12 @@ function syncMesh(car, dt) {
   car.pitch = (car.pitch || 0) + (wantPitch - (car.pitch || 0)) * Math.min(1, dt * 7);
   car.mesh.rotation.z = car.roll;
   car.mesh.rotation.x = car.pitch;
+  const shadow = car.mesh.userData.contact;
+  if (shadow) {
+    shadow.position.y = ROAD_Y + 0.008 - ride;
+    shadow.rotation.x = -Math.PI / 2 - car.pitch;
+    shadow.rotation.z = -car.roll;
+  }
   const wheels = car.mesh.userData.wheels || [];
   for (const w of wheels) {
     w.wheel.rotateX((car.speed * dt) / (w.radius || 0.33));
@@ -3881,22 +3910,22 @@ async function boot() {
       $("hud").hidden = true;
       $("results").hidden = true;
       mode = "peek";
-      const step = quality === "high" ? 24 : 48;
+      const step = quality === "high" ? 16 : 36;
       const s = samples[Math.min(samples.length - 1, step)] || samples[0];
       const umbrella = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 8.4));
       const person = crowd.find((item) => {
         const hit = nearestSample(item.root.position.x, item.root.position.z);
         const lat = (item.root.position.x - hit.sample.p.x) * hit.sample.side.x
           + (item.root.position.z - hit.sample.p.z) * hit.sample.side.z;
-        return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 28;
+        return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 36;
       });
-      const target = person ? person.root.position.clone().lerp(umbrella, 0.35) : umbrella;
-      const eye = target.clone().addScaledVector(s.side, -7.2).addScaledVector(s.tan, -12);
+      const target = person ? person.root.position.clone().lerp(umbrella, 0.42) : umbrella;
+      const eye = target.clone().addScaledVector(s.side, -4.6).addScaledVector(s.tan, -7.4);
       window.__peek = {
-        x: eye.x, y: 2.15, z: eye.z,
-        lx: target.x + s.tan.x * 3, ly: 0.95, lz: target.z + s.tan.z * 3,
+        x: eye.x, y: 1.72, z: eye.z,
+        lx: target.x + s.tan.x * 2.2, ly: 1.05, lz: target.z + s.tan.z * 2.2,
       };
-      camera.position.set(eye.x, 2.15, eye.z);
+      camera.position.set(eye.x, 1.72, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
