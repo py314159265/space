@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102j";
+const STAMP = "20270102k";
 
 const canvas = document.getElementById("view");
 const $ = (id) => document.getElementById(id);
@@ -1028,15 +1028,15 @@ function makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, g
         vec3 photoRock = mix(rockTex, aerialTex, 0.28);
         photoRock = mix(photoRock, rockTexB, 0.26);
         float rockGray = dot(photoRock, vec3(0.30, 0.52, 0.18));
-        photoRock = mix(photoRock, vec3(rockGray), 0.62);
-        photoRock *= vec3(0.90, 0.91, 0.93);
+        photoRock = mix(photoRock, vec3(rockGray), 0.78);
+        photoRock *= vec3(0.78, 0.79, 0.80);
         float streak = pow(abs(sin(vPos.x * 0.021 + vPos.z * 0.009 + sin(elev * 0.007) * 1.6)), 0.28);
         streak = max(streak, pow(abs(sin(vPos.z * 0.027 + elev * 0.005)), 0.34));
         float crack = smoothstep(0.16, 0.70, abs(nTex.x) + abs(nTex.y));
         photoRock *= 1.0 - crack * 0.18;
         photoRock = mix(photoRock, photoRock * vec3(0.42, 0.43, 0.45), streak * smoothstep(0.28, 0.72, slope) * 0.55);
-        float rockMask = smoothstep(0.22, 0.52, slope);
-        rockMask = max(rockMask, smoothstep(150.0, 250.0, elev));
+        float rockMask = smoothstep(0.18, 0.46, slope);
+        rockMask = max(rockMask, smoothstep(90.0, 170.0, elev));
         vec3 grassTex = texture2D(grassMap, vPos.xz * 0.034).rgb;
         vec3 forestTex = triplanar(aerialMap, vPos, w, 0.024);
         vec3 foliage = mix(grassTex, forestTex, 0.48);
@@ -1513,7 +1513,7 @@ function makePhotoWater(normalMap) {
      float foamBand = smoothstep(0.58, 0.96, shore);
      float foam = foamBand * (0.42 + 0.58 * abs(noise.x));
      vec3 outgoingLight = mix(albedo, depthCol, 0.94);
-     outgoingLight += specularLight * 3.4;
+     outgoingLight += specularLight * 0.55;
      outgoingLight = mix(outgoingLight, vec3(0.86, 0.90, 0.90), clamp(foam, 0.0, 0.78));`,
     );
   water.material.needsUpdate = true;
@@ -3314,25 +3314,6 @@ async function boot() {
         lz: cars[0].z + Math.cos(cars[0].heading) * 28 - Math.sin(cars[0].heading) * 10,
       };
     },
-    palmDebug() {
-      const rows = [];
-      scene.traverse((obj) => {
-        if (!obj.isMesh || !obj.material) return;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const mat of mats) {
-          const name = mat.name || obj.name || "";
-          if (!/frond|palm|trunk|crown|coconut|royal|leaf/i.test(name)) continue;
-          rows.push({
-            name,
-            type: mat.type,
-            color: mat.color ? mat.color.getHexString() : null,
-            hasMap: !!mat.map,
-            instanced: !!obj.isInstancedMesh,
-          });
-        }
-      });
-      return rows.slice(0, 24);
-    },
     ground() {
       if (!cars.length) spawnCars();
       placeCar(cars[0], 0.08, 0);
@@ -3898,17 +3879,15 @@ async function boot() {
       $("hud").hidden = true;
       $("results").hidden = true;
       mode = "peek";
-      const person = crowd.find((item) => {
-        const hit = nearestSample(item.root.position.x, item.root.position.z);
-        const lat = (item.root.position.x - hit.sample.p.x) * hit.sample.side.x
-          + (item.root.position.z - hit.sample.p.z) * hit.sample.side.z;
-        return lat < -(ROAD_HALF + 5);
-      }) || crowd[0];
-      const target = person ? person.root.position : new THREE.Vector3(-20, 0, 40);
-      const s = nearestSample(target.x, target.z).sample;
-      const eye = target.clone().addScaledVector(s.side, -5.5).addScaledVector(s.tan, -11);
-      window.__peek = { x: eye.x, y: 2.35, z: eye.z, lx: target.x + s.tan.x * 4, ly: 0.85, lz: target.z + s.tan.z * 4 };
-      camera.position.set(eye.x, 2.35, eye.z);
+      const step = quality === "high" ? 24 : 48;
+      const s = samples[Math.min(samples.length - 1, step)] || samples[0];
+      const target = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 8.4));
+      const eye = target.clone().addScaledVector(s.side, -8.5).addScaledVector(s.tan, -16);
+      window.__peek = {
+        x: eye.x, y: 2.55, z: eye.z,
+        lx: target.x + s.tan.x * 8, ly: 0.9, lz: target.z + s.tan.z * 8,
+      };
+      camera.position.set(eye.x, 2.55, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
