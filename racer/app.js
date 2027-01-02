@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102u";
+const STAMP = "20270102v";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1247,123 +1247,7 @@ function makeRioTerrain(heightTex, rockDiff, rockNor, rockArm, forestDiff, fores
 }
 
 function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDiff) {
-  [rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDiff].forEach((tex) => {
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 1);
-  });
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      rockMap: { value: rockDiff },
-      rockNor: { value: rockNor },
-      rockRough: { value: rockRough },
-      aerialMap: { value: aerialDiff },
-      aerialNor: { value: aerialNor },
-      grassMap: { value: grassDiff },
-      uSun: { value: sunDir },
-      uSunColor: { value: new THREE.Color(0xffd2a0) },
-      fogColor: { value: new THREE.Color(0xd8b07a) },
-      fogDensity: { value: scene.fog.density },
-    },
-    fog: false,
-    toneMapped: true,
-    vertexShader: `
-      varying vec3 vPos;
-      varying vec3 vNrm;
-      varying float vFogDepth;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vPos = world.xyz;
-        vNrm = normalize(mat3(modelMatrix) * normal);
-        vec4 mv = viewMatrix * world;
-        vFogDepth = -mv.z;
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D rockMap;
-      uniform sampler2D rockNor;
-      uniform sampler2D rockRough;
-      uniform sampler2D aerialMap;
-      uniform sampler2D aerialNor;
-      uniform sampler2D grassMap;
-      uniform vec3 uSun;
-      uniform vec3 uSunColor;
-      uniform vec3 fogColor;
-      uniform float fogDensity;
-      varying vec3 vPos;
-      varying vec3 vNrm;
-      varying float vFogDepth;
-      vec3 triplanar(sampler2D map, vec3 p, vec3 w, float scale) {
-        vec3 x = texture2D(map, p.zy * scale).rgb;
-        vec3 y = texture2D(map, p.xz * scale).rgb;
-        vec3 z = texture2D(map, p.xy * scale).rgb;
-        return x * w.x + y * w.y + z * w.z;
-      }
-      float hash21(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-      vec3 toLinear(vec3 c) {
-        return pow(max(c, vec3(0.0)), vec3(2.2));
-      }
-      void main() {
-        vec3 n = normalize(vNrm);
-        vec3 w = pow(abs(n), vec3(4.0));
-        w /= max(w.x + w.y + w.z, 0.0001);
-        vec3 rockTex = triplanar(rockMap, vPos, w, 0.032);
-        vec3 rockTexB = triplanar(rockMap, vPos + vec3(17.0, 9.0, 13.0), w, 0.015);
-        vec3 aerialTex = triplanar(aerialMap, vPos, w, 0.017);
-        vec3 nGeo = n;
-        vec3 nTex = triplanar(rockNor, vPos, w, 0.040) * 2.0 - 1.0;
-        vec3 nAir = triplanar(aerialNor, vPos, w, 0.019) * 2.0 - 1.0;
-        n = normalize(n + vec3(nTex.x, nTex.z, nTex.y) * 1.95 + vec3(nAir.x, 0.0, nAir.z) * 1.20);
-        float rough = triplanar(rockRough, vPos, w, 0.038).r;
-        float slope = clamp(1.0 - nGeo.y, 0.0, 1.0);
-        float elev = vPos.y;
-        float streak = pow(abs(sin(vPos.x * 0.028 + vPos.z * 0.011 + sin(elev * 0.009) * 1.8)), 0.26);
-        streak = max(streak, pow(abs(sin(vPos.x * 0.014 - vPos.z * 0.010 + elev * 0.006)), 0.34));
-        streak = max(streak, pow(abs(sin(vPos.z * 0.036 + elev * 0.007)), 0.38) * 0.98);
-        float crack = smoothstep(0.12, 0.68, abs(sin(vPos.x * 0.078 + vPos.z * 0.052 + elev * 0.022)));
-        float broken = smoothstep(0.08, 0.60, abs(sin(vPos.x * 0.13 + vPos.z * 0.078) * sin(elev * 0.046)));
-        vec3 rockMix = mix(rockTex, rockTexB, 0.42);
-        vec3 cliffTex = mix(rockMix, aerialTex, 0.34);
-        vec3 granite = mix(cliffTex, rockMix, 0.40);
-        granite = mix(granite, vec3(0.54, 0.55, 0.57), 0.68);
-        granite *= vec3(0.92, 0.93, 0.95);
-        float darkFace = smoothstep(0.12, 0.50, slope);
-        float streakMask = clamp(0.06 + 0.94 * streak, 0.0, 1.0);
-        granite = mix(granite, granite * vec3(0.16, 0.17, 0.19), darkFace * streakMask * 0.96);
-        granite = mix(granite, granite * vec3(0.26, 0.27, 0.28), crack * darkFace * 0.66);
-        granite = mix(granite, granite * vec3(0.30, 0.30, 0.29), broken * darkFace * 0.62);
-        float mottling = 0.5 + 0.5 * sin(vPos.x * 0.018 + vPos.z * 0.014) * sin(vPos.z * 0.012 - vPos.x * 0.010);
-        float gentle = smoothstep(0.00, 0.46, nGeo.y);
-        float canopy = gentle * (1.0 - smoothstep(360.0, 600.0, elev));
-        canopy = max(canopy, (1.0 - smoothstep(6.0, 500.0, elev)) * smoothstep(-0.10, 0.28, nGeo.y));
-        float baseForest = 1.0 - smoothstep(0.0, 340.0, elev);
-        canopy = max(canopy, baseForest * smoothstep(-0.18, 0.18, nGeo.y));
-        canopy *= clamp(0.84 + mottling * 0.24, 0.70, 1.0);
-        canopy *= 1.0 - darkFace * 0.36;
-        canopy *= 1.0 - smoothstep(580.0, 710.0, elev);
-        vec3 grassTex = texture2D(grassMap, vPos.xz * 0.026).rgb;
-        vec3 aerialGrass = triplanar(aerialMap, vPos, w, 0.015);
-        float grassLuma = dot(grassTex, vec3(0.30, 0.50, 0.20));
-        vec3 foliage = mix(vec3(0.07, 0.34, 0.08), vec3(0.18, 0.56, 0.12), grassLuma);
-        foliage = mix(foliage, aerialGrass * vec3(0.32, 0.82, 0.24), 0.20);
-        foliage = mix(foliage, vec3(0.04, 0.20, 0.05), 0.05 + 0.08 * mottling);
-        vec3 albedo = mix(granite, foliage, clamp(canopy, 0.0, 1.0));
-        float ndl = max(dot(n, normalize(uSun)), 0.0);
-        float wrap = ndl * 0.56 + 0.28;
-        float hemi = n.y * 0.26 + 0.40;
-        float spec = pow(max(dot(reflect(-normalize(uSun), n), normalize(cameraPosition - vPos)), 0.0), mix(12.0, 34.0, 1.0 - rough));
-        vec3 col = albedo * (vec3(0.62, 0.66, 0.72) * hemi + vec3(1.00, 0.92, 0.78) * wrap);
-        col += uSunColor * spec * 0.06 * (1.0 - canopy);
-        float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        float haze = smoothstep(980.0, 2600.0, vFogDepth);
-        vec3 hazeCol = mix(fogColor, vec3(0.74, 0.66, 0.52), 0.22);
-        col = mix(col, hazeCol, clamp(fogFactor * 0.08 + haze * 0.22, 0.0, 0.28));
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
+  const mat = makePeakMaterial(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDiff);
   const group = new THREE.Group();
   const segs = quality === "high" ? 96 : 64;
   // Sugarloaf domes sit inland of the city, high enough to rise above the
@@ -1466,7 +1350,7 @@ function makeSunsetSky(hdr) {
         float up = smoothstep(0.06, 0.58, dir.y);
         col = mix(col, vec3(0.38, 0.54, 0.74), up * 0.36);
         float horizon = 1.0 - smoothstep(-0.04, 0.26, dir.y);
-        col = mix(col, vec3(1.04, 0.68, 0.36), horizon * 0.42);
+        col = mix(col, vec3(1.06, 0.66, 0.32), horizon * 0.48);
         float hazeBand = 1.0 - smoothstep(0.0, 0.15, abs(dir.y));
         col = mix(col, vec3(1.00, 0.72, 0.42), hazeBand * 0.38);
         float sunGlow = pow(max(dot(dir, normalize(uSun)), 0.0), 18.0);
@@ -1576,10 +1460,10 @@ function makePhotoWater(normalMap) {
      vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.15));
      float foamBand = smoothstep(0.70, 0.96, shore);
      float foam = foamBand * (0.48 + 0.52 * abs(noise.x));
-     albedo = min(albedo, vec3(0.12));
-     vec3 outgoingLight = mix(albedo, depthCol, 0.84);
-     outgoingLight += reflectionSample * 0.10;
-     outgoingLight += specularLight * 0.48;
+     albedo = min(albedo, vec3(0.08));
+     vec3 outgoingLight = mix(vec3(0.008, 0.03, 0.08), depthCol, 0.55);
+     outgoingLight = mix(outgoingLight, reflectionSample, 0.16);
+     outgoingLight += specularLight * 0.42;
      outgoingLight = mix(outgoingLight, vec3(0.86, 0.88, 0.86), clamp(foam, 0.0, 0.78));`,
     );
   water.material.needsUpdate = true;
@@ -4000,12 +3884,12 @@ async function boot() {
         return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 36;
       });
       const target = person ? person.root.position.clone().lerp(umbrella, 0.5) : umbrella;
-      const eye = target.clone().addScaledVector(s.side, -8.2).addScaledVector(s.tan, -11.5);
+      const eye = target.clone().addScaledVector(s.side, 4.6).addScaledVector(s.tan, -7.4);
       window.__peek = {
-        x: eye.x, y: 2.35, z: eye.z,
-        lx: target.x + s.tan.x * 3.2 + s.side.x * 0.6, ly: 1.05, lz: target.z + s.tan.z * 3.2 + s.side.z * 0.6,
+        x: eye.x, y: 1.85, z: eye.z,
+        lx: target.x + s.tan.x * 2.4 - s.side.x * 3.4, ly: 1.05, lz: target.z + s.tan.z * 2.4 - s.side.z * 3.4,
       };
-      camera.position.set(eye.x, 2.35, eye.z);
+      camera.position.set(eye.x, 1.85, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
