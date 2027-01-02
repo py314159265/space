@@ -18,7 +18,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102p";
+const STAMP = "20270102q";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -1530,16 +1530,16 @@ function makePhotoWater(normalMap) {
     .replace(
       "vec3 outgoingLight = albedo;",
       `float shore = clamp(vShore, 0.0, 1.0);
-     vec3 shallowCol = vec3(0.02, 0.12, 0.20);
-     vec3 deepCol = vec3(0.002, 0.012, 0.045);
-     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.35));
-     float foamBand = smoothstep(0.86, 0.99, shore);
-     float foam = foamBand * (0.35 + 0.65 * abs(noise.x));
-     albedo = min(albedo, vec3(0.28));
-     vec3 outgoingLight = mix(albedo, depthCol, 0.74);
-     outgoingLight += reflectionSample * 0.16;
-     outgoingLight += specularLight * 0.55;
-     outgoingLight = mix(outgoingLight, vec3(0.72, 0.80, 0.82), clamp(foam, 0.0, 0.62));`,
+     vec3 shallowCol = vec3(0.015, 0.08, 0.14);
+     vec3 deepCol = vec3(0.004, 0.028, 0.07);
+     vec3 depthCol = mix(deepCol, shallowCol, pow(shore, 1.15));
+     float foamBand = smoothstep(0.78, 0.98, shore);
+     float foam = foamBand * (0.40 + 0.60 * abs(noise.x));
+     albedo = min(albedo, vec3(0.22));
+     vec3 outgoingLight = mix(albedo, depthCol, 0.68);
+     outgoingLight += reflectionSample * 0.20;
+     outgoingLight += specularLight * 0.62;
+     outgoingLight = mix(outgoingLight, vec3(0.78, 0.84, 0.84), clamp(foam, 0.0, 0.70));`,
     );
   water.material.needsUpdate = true;
   oceanWater = water;
@@ -3933,13 +3933,13 @@ async function boot() {
           + (item.root.position.z - hit.sample.p.z) * hit.sample.side.z;
         return lat < -(ROAD_HALF + 5) && item.root.position.distanceTo(umbrella) < 36;
       });
-      const target = person ? person.root.position.clone().lerp(umbrella, 0.42) : umbrella;
-      const eye = target.clone().addScaledVector(s.side, -4.6).addScaledVector(s.tan, -7.4);
+      const target = person ? person.root.position.clone().lerp(umbrella, 0.5) : umbrella;
+      const eye = target.clone().addScaledVector(s.side, -6.4).addScaledVector(s.tan, -9.5);
       window.__peek = {
-        x: eye.x, y: 1.72, z: eye.z,
-        lx: target.x + s.tan.x * 2.2, ly: 1.05, lz: target.z + s.tan.z * 2.2,
+        x: eye.x, y: 2.05, z: eye.z,
+        lx: target.x + s.tan.x * 4.5 + s.side.x * 1.2, ly: 1.0, lz: target.z + s.tan.z * 4.5 + s.side.z * 1.2,
       };
-      camera.position.set(eye.x, 1.72, eye.z);
+      camera.position.set(eye.x, 2.05, eye.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     finish() {
