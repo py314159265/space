@@ -13,12 +13,14 @@ import {
   SMAAEffect, VignetteEffect, BrightnessContrastEffect, HueSaturationEffect,
   ToneMappingEffect, ToneMappingMode, SMAAPreset, BlendFunction,
 } from "postprocessing";
+import {
+  ROAD_HALF, hash, makeCurve, sampleTrack as sampleTrackCurve, planScenery,
+} from "./layout.mjs";
 
 const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
-const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270102ah";
+const STAMP = "20270102ai";
 const ROAD_Y = 0.03;
 
 const canvas = document.getElementById("view");
@@ -72,6 +74,8 @@ let photoMats = [];
 let barkMap = null;
 let terrainUpgrade = null;
 let contactShadowTex = null;
+let scenery = null;
+const solids = [];
 const crowd = [];
 const crowdMixers = [];
 const clock = { t: 0 };
@@ -148,26 +152,8 @@ function pbrArm(diff, nor, arm, tileMeters, extras = {}) {
   return pbr(diff, nor, arm, arm, tileMeters, extras);
 }
 
-function makeCurve() {
-  const pts = [
-    [0, 0], [0, 110], [1, 220], [4, 320],
-    [28, 378], [92, 414], [168, 408],
-    [214, 356], [222, 268], [196, 176],
-    [148, 92], [78, 24], [22, -8],
-  ].map(([x, z]) => new THREE.Vector3(x, 0, z));
-  return new THREE.CatmullRomCurve3(pts, true, "catmullrom", 0.12);
-}
-
 function sampleTrack(count) {
-  const list = [];
-  for (let i = 0; i < count; i++) {
-    const t = i / count;
-    const p = curve.getPointAt(t);
-    const tan = curve.getTangentAt(t).setY(0).normalize();
-    const side = new THREE.Vector3(tan.z, 0, -tan.x);
-    list.push({ t, p, tan, side });
-  }
-  return list;
+  return sampleTrackCurve(curve, count);
 }
 
 function ribbon(halfInner, halfOuter, y, material, uvScale = 1) {
@@ -255,11 +241,6 @@ function nearestSample(x, z) {
     if (d < bestD) { bestD = d; best = i; }
   }
   return { sample: samples[best], dist: Math.sqrt(bestD), index: best };
-}
-
-function hash(n) {
-  const x = Math.sin(n * 127.1) * 43758.5453;
-  return x - Math.floor(x);
 }
 
 function makeLoader() {
@@ -869,7 +850,7 @@ function makeCar(color, index) {
   const holder = new THREE.Group();
   holder.add(root);
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.2, 8.4),
+    new THREE.PlaneGeometry(2.45, 4.85),
     new THREE.MeshBasicMaterial({
       map: makeContactShadowTexture(),
       transparent: true,
@@ -1785,80 +1766,21 @@ function facadeBox(spot, material) {
   return mesh;
 }
 
-function makeBuildings(facades) {
-  const colors = [0xf7f3ec, 0xefe4d4, 0xe4eef2, 0xf3ead8, 0xe7eee6, 0xf8f4ee, 0xe8ddd2, 0xd9e2de, 0xf1e6d6, 0xece3d8];
-  const spots = [];
-  const stride = quality === "high" ? 5 : 12;
-  for (let i = 0; i < samples.length; i += stride) {
-    if (i < 16) continue;
-    if (hash(i * 1.13) < 0.12) continue;
-    const s = samples[i];
-    const floors = 8 + Math.floor(hash(i * 3.1) * 32);
-    const h = 3.15 * floors;
-    const w = 8 + hash(i * 1.7) * 16;
-    const d = 8 + hash(i * 2.3) * 12;
-    const facade = facades[Math.floor(hash(i * 5.5) * facades.length) % facades.length];
-    const p = s.p.clone().addScaledVector(s.side, ROAD_HALF + 108 + d * 0.5 + hash(i * 2.2) * 22);
-    spots.push({
-      p: new THREE.Vector3(p.x, h / 2, p.z),
-      yaw: Math.atan2(s.tan.x, s.tan.z),
-      sx: w, sy: h, sz: d,
+function makeBuildings(facades, planned) {
+  const spots = planned.map((item) => {
+    const facade = facades[item.facade] || facades[0];
+    solids.push({ x: item.x, z: item.z, yaw: item.yaw, sx: item.sx, sz: item.sz });
+    return {
+      p: new THREE.Vector3(item.x, item.sy / 2, item.z),
+      yaw: item.yaw,
+      sx: item.sx, sy: item.sy, sz: item.sz,
       facade,
       tile: facade.userData.tile,
-      balconies: facade.userData.balconies,
-      color: colors[Math.floor(hash(i * 2.8) * colors.length) % colors.length],
-      floors,
-    });
-    if (quality === "high") {
-      const floors2 = 5 + Math.floor(hash(i * 4.4) * 10);
-      const h2 = 3.15 * floors2;
-      const facade2 = facades[Math.floor(hash(i * 6.1) * facades.length) % facades.length];
-      const p2 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 102 + d + hash(i * 3.8) * 18);
-      spots.push({
-        p: new THREE.Vector3(p2.x, h2 / 2, p2.z),
-        yaw: Math.atan2(s.tan.x, s.tan.z) + (hash(i) - 0.5) * 0.16,
-        sx: w * 0.82, sy: h2, sz: d * 0.76,
-        facade: facade2,
-        tile: facade2.userData.tile,
-        balconies: facade2.userData.balconies,
-        color: colors[Math.floor(hash(i * 3.3) * colors.length) % colors.length],
-        floors: floors2,
-      });
-    }
-    if (quality === "high" && i % (stride * 2) === 0) {
-      const floors3 = 10 + Math.floor(hash(i * 7.2) * 6);
-      const h3 = 3.15 * floors3;
-      const p3 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 136 + d);
-      spots.push({
-        p: new THREE.Vector3(p3.x, h3 / 2, p3.z),
-        yaw: Math.atan2(s.tan.x, s.tan.z) - 0.05,
-        sx: w * 0.68, sy: h3, sz: d * 0.64,
-        facade: facades[2],
-        tile: facades[2].userData.tile,
-        balconies: false,
-        color: colors[(i + 3) % colors.length],
-        floors: floors3,
-      });
-    }
-    if (quality === "high" && i % stride === 0) {
-      const floors4 = 12 + Math.floor(hash(i * 8.6) * 22);
-      const h4 = 3.2 * floors4;
-      const facade4 = facades[Math.floor(hash(i * 9.4) * facades.length) % facades.length];
-      const p4 = s.p.clone().addScaledVector(s.side, ROAD_HALF + 152 + d * 0.4 + hash(i * 4.1) * 20);
-      spots.push({
-        p: new THREE.Vector3(p4.x, h4 / 2, p4.z),
-        yaw: Math.atan2(s.tan.x, s.tan.z) + (hash(i * 1.4) - 0.5) * 0.2,
-        sx: 10 + hash(i * 2.1) * 8,
-        sy: h4,
-        sz: 9 + hash(i * 3.6) * 6,
-        facade: facade4,
-        tile: facade4.userData.tile,
-        balconies: facade4.userData.balconies,
-        color: colors[Math.floor(hash(i * 4.8) * colors.length) % colors.length],
-        floors: floors4,
-      });
-    }
-  }
+      balconies: item.balconies,
+      color: item.color,
+      floors: item.floors,
+    };
+  });
 
   spots.forEach((spot) => {
     const mat = spot.facade.clone();
@@ -2039,6 +1961,8 @@ function facadeMaterial(diff, nor, emit, repeatY) {
 }
 
 async function buildWorld() {
+  solids.length = 0;
+  scenery = null;
   ktx2Loader.detectSupport(renderer);
   const texRoot = quality === "high" ? "assets/tex2k" : "assets/tex1k";
   // Far and secondary maps stay 1k even on high so the quality download stays under 45 MB.
@@ -2206,48 +2130,22 @@ async function buildWorld() {
   scene.add(makeRioTerrain(demTex, rockDiff, rockNor, rockArm, forestDiff, forestNor, forestArm, grassDiff, aerialDiff, aerialNor));
   scene.add(makePeaks(rockDiff, rockNor, rockArm, aerialDiff, aerialNor, grassDiff));
 
-  const palmStride = quality === "high" ? 4 : 9;
-  const palmSpots = [];
-  const lampSpots = [];
-  const bushSpots = [];
-  for (let i = 0; i < samples.length; i += palmStride) {
-    const s = samples[i];
-    const royalHere = quality === "high" && i % (palmStride * 3) === 0;
-    palmSpots.push({
-      p: s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 7.6)),
-      yaw: i * 0.73,
-      scale: royalHere ? 0.86 + hash(i) * 0.62 : 0.92 + hash(i) * 0.78,
-      kind: royalHere ? "royal" : "coconut",
-    });
-    if (quality === "high" && i % (palmStride * 2) === 0) {
-      palmSpots.push({
-        p: s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 11.2)),
-        yaw: i * 1.17,
-        scale: 0.9 + hash(i + 9) * 0.2,
-        kind: "coconut",
-      });
-    }
-    if (quality === "high" && i % (palmStride * 4) === 0) {
-      palmSpots.push({
-        p: s.p.clone().addScaledVector(s.side, ROAD_HALF + 6.8),
-        yaw: i * 0.51,
-        scale: 0.8 + hash(i + 3) * 0.12,
-        kind: "royal",
-      });
-    }
-  }
-  for (let i = 0; i < samples.length; i += quality === "high" ? 9 : 15) {
-    const s = samples[i];
-    lampSpots.push({ sample: s, p: s.p.clone().addScaledVector(s.side, ROAD_HALF + 1.85) });
-  }
-  for (let i = 0; i < samples.length; i += quality === "high" ? 5 : 9) {
-    const s = samples[i];
-    bushSpots.push({
-      p: s.p.clone().addScaledVector(s.side, ROAD_HALF + 4.6),
-      yaw: i * 0.4,
-      scale: 0.8 + hash(i * 2.2) * 0.5,
-    });
-  }
+  scenery = planScenery(samples, quality);
+  const palmSpots = scenery.palms.map((spot) => ({
+    p: new THREE.Vector3(spot.x, 0, spot.z),
+    yaw: spot.yaw,
+    scale: spot.scale,
+    kind: spot.kind,
+  }));
+  const lampSpots = scenery.lamps.map((spot) => ({
+    sample: samples[spot.sampleIndex],
+    p: new THREE.Vector3(spot.x, 0, spot.z),
+  }));
+  const bushSpots = scenery.bushes.map((spot) => ({
+    p: new THREE.Vector3(spot.x, 0, spot.z),
+    yaw: spot.yaw,
+    scale: spot.scale,
+  }));
 
   instancePalms(palmSpots, coconutParts, royalParts);
   makeLamps(lampSpots);
@@ -2286,7 +2184,7 @@ async function buildWorld() {
   const facadeWarm = facadeMaterial(facadeA, facadeANor, facadeAEmit, 1);
   facadeWarm.userData.tile = 22;
   facadeWarm.userData.balconies = true;
-  makeBuildings([facadeModern, facadeOffice, facadeGlass, facadeWarm]);
+  makeBuildings([facadeModern, facadeOffice, facadeGlass, facadeWarm], scenery.buildings);
 
   const wallMat = pbrArm(concreteDiff, concreteNor, concreteArm, 2.2, {
     color: 0xe8e2d8, roughness: 0.74, metalness: 0.04, envMapIntensity: 0.4,
@@ -2314,6 +2212,14 @@ async function buildWorld() {
       p: new THREE.Vector3(seaCurb.x, 0.16, seaCurb.z),
       yaw: Math.atan2(s.tan.x, s.tan.z),
       sx: 0.28, sy: 0.28, sz: span,
+    });
+    solids.push({
+      x: inlandWall.x, z: inlandWall.z, yaw: Math.atan2(s.tan.x, s.tan.z),
+      sx: 0.7, sz: span + 0.4,
+    });
+    solids.push({
+      x: seaCurb.x, z: seaCurb.z, yaw: Math.atan2(s.tan.x, s.tan.z),
+      sx: 0.55, sz: span + 0.4,
     });
   }
   scene.add(instanceBoxes(walls, wallMat, quality === "high"));
@@ -2453,47 +2359,7 @@ async function placeCoastProps(loader) {
     });
     scene.add(root);
   };
-  const step = quality === "high" ? 8 : 16;
-  for (let i = 0; i < samples.length; i += step) {
-    const s = samples[i];
-    const inland = s.p.clone().addScaledVector(s.side, ROAD_HALF + 2.4);
-    const beach = s.p.clone().addScaledVector(s.side, -(ROAD_HALF + 8.6));
-    put("assets/models/ph/painted_wooden_bench.glb", inland.x, inland.z, Math.atan2(s.tan.x, s.tan.z), 0.9);
-    if (i % (step * 2) === 0) put("assets/models/ph/street_lamp_01.glb", inland.x + s.side.x * 0.4, inland.z + s.side.z * 0.4, 0, 1);
-    if (i % (step * 3) === 0) put("assets/models/ph/fire_hydrant.glb", inland.x - s.tan.x * 2, inland.z - s.tan.z * 2, 0, 1);
-    if (i % (step * 3) === 1) put("assets/models/ph/metal_trash_can.glb", inland.x + s.tan.x * 2.2, inland.z + s.tan.z * 2.2, 0.4, 1);
-    if (i % (step * 4) === 0) put("assets/models/ph/planter_box_01.glb", inland.x + s.side.x * 1.1, inland.z + s.side.z * 1.1, 0.2, 1);
-    if (quality === "high" || i % (step * 2) === 0) {
-      put("assets/models/ph/shrub_02.glb", inland.x + s.side.x * 2.2, inland.z + s.side.z * 2.2, i * 0.3, 1.05);
-      put("assets/models/ph/fern_02.glb", inland.x + s.side.x * 2.8, inland.z + s.side.z * 2.8, i * 0.5, 1);
-    }
-    if (i % (step * 2) === 0) {
-      put("assets/models/cc0/parasol.glb", beach.x, beach.z, i * 0.2, 1.35);
-      put("assets/models/cc0/beach_bench.glb", beach.x - 1.6, beach.z, 1.2, 1);
-      put("assets/models/ph/outdoor_table_chair_set_01.glb", beach.x + 2.1, beach.z - 0.4, 0.7, 1);
-    }
-    if (quality === "high" && i % (step * 3) === 1) {
-      put("assets/models/cc0/parasol.glb", beach.x + s.tan.x * 3.2, beach.z + s.tan.z * 3.2, i * 0.4, 1.2);
-      put("assets/models/cc0/beach_bench.glb", beach.x + s.tan.x * 4.4 - 1.2, beach.z + s.tan.z * 4.4, 0.8, 1);
-    }
-    if (i % (step * 5) === 0) {
-      put("assets/models/cc0/kiosk.glb", inland.x + s.side.x * 3.4, inland.z + s.side.z * 3.4, Math.atan2(s.tan.x, s.tan.z), 1);
-      put("assets/models/ph/outdoor_table_chair_set_01.glb", inland.x + s.side.x * 4.6, inland.z + s.side.z * 4.6, 0.5, 1);
-      put("assets/models/cc0/bike_rack.glb", inland.x - s.side.x * 0.2, inland.z - s.side.z * 0.2, Math.atan2(s.tan.x, s.tan.z), 1);
-    }
-  }
-  const beachAnchor = samples[Math.min(samples.length - 1, 16)] || samples[0];
-  for (let i = 0; i < (quality === "high" ? 7 : 3); i++) {
-    const along = (i - 3) * 3.4;
-    const beach = beachAnchor.p.clone()
-      .addScaledVector(beachAnchor.side, -(ROAD_HALF + 8.2 + (i % 2) * 1.4))
-      .addScaledVector(beachAnchor.tan, along);
-    put("assets/models/cc0/parasol.glb", beach.x, beach.z, i * 0.5, 1.28 + (i % 3) * 0.08);
-    put("assets/models/cc0/beach_bench.glb", beach.x + beachAnchor.tan.x * 1.5, beach.z + beachAnchor.tan.z * 1.5, 1.1, 1);
-    put("assets/models/ph/outdoor_table_chair_set_01.glb", beach.x - beachAnchor.side.x * 1.8, beach.z - beachAnchor.side.z * 1.8, 0.4, 1);
-  }
-  const kiosk = beachAnchor.p.clone().addScaledVector(beachAnchor.side, -(ROAD_HALF + 6.2)).addScaledVector(beachAnchor.tan, 8);
-  put("assets/models/cc0/kiosk.glb", kiosk.x, kiosk.z, Math.atan2(beachAnchor.tan.x, beachAnchor.tan.z), 1.05);
+  for (const prop of scenery.props) put(prop.url, prop.x, prop.z, prop.yaw, prop.scale);
 }
 
 function fitPerson(root) {
@@ -2750,6 +2616,33 @@ function inputState() {
   return { steer: (right ? 1 : 0) - (left ? 1 : 0), gas, brake, nitro, drift };
 }
 
+function resolveSolids(car) {
+  const radius = 1.35;
+  for (const box of solids) {
+    const dx = car.x - box.x;
+    const dz = car.z - box.z;
+    const reach = Math.hypot(box.sx, box.sz) * 0.5 + radius + 1;
+    if (dx * dx + dz * dz > reach * reach) continue;
+    const c = Math.cos(box.yaw);
+    const s = Math.sin(box.yaw);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    const hx = box.sx * 0.5 + radius;
+    const hz = box.sz * 0.5 + radius;
+    if (Math.abs(lx) >= hx || Math.abs(lz) >= hz) continue;
+    const penX = hx - Math.abs(lx);
+    const penZ = hz - Math.abs(lz);
+    let pushX = 0;
+    let pushZ = 0;
+    if (penX < penZ) pushX = (lx < 0 ? -1 : 1) * penX;
+    else pushZ = (lz < 0 ? -1 : 1) * penZ;
+    car.x += pushX * c + pushZ * s;
+    car.z += -pushX * s + pushZ * c;
+    car.speed *= 0.42;
+    car.slip *= 0.3;
+  }
+}
+
 function drive(car, dt, control) {
   const pace = car.player ? 1 : (car.rubber || 1);
   const maxSpeed = car.player ? 62 : 54 * car.skill * pace;
@@ -2788,6 +2681,7 @@ function drive(car, dt, control) {
     car.speed *= 0.9;
     car.slip *= 0.4;
   }
+  resolveSolids(car);
 
   const t = hit.index / samples.length;
   if (t > 0.18 && t < 0.82) car.armed = true;
@@ -3950,6 +3844,74 @@ async function boot() {
       };
       camera.position.set(window.__peek.x, window.__peek.y, window.__peek.z);
       camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
+    },
+    circuit() {
+      $("title").hidden = true;
+      $("hud").hidden = true;
+      $("results").hidden = true;
+      mode = "peek";
+      let overlay = document.getElementById("circuit-debug");
+      if (!overlay) {
+        overlay = document.createElement("canvas");
+        overlay.id = "circuit-debug";
+        overlay.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:20;background:#14110e";
+        document.body.appendChild(overlay);
+      }
+      overlay.hidden = false;
+      const w = overlay.width = Math.max(960, window.innerWidth);
+      const h = overlay.height = Math.max(640, window.innerHeight);
+      const g = overlay.getContext("2d");
+      g.fillStyle = "#14110e";
+      g.fillRect(0, 0, w, h);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const s of samples) {
+        minX = Math.min(minX, s.p.x); maxX = Math.max(maxX, s.p.x);
+        minZ = Math.min(minZ, s.p.z); maxZ = Math.max(maxZ, s.p.z);
+      }
+      const pad = 36;
+      const scale = Math.min((w - pad * 2) / Math.max(1, maxX - minX + 80), (h - pad * 2) / Math.max(1, maxZ - minZ + 80));
+      const mapX = (x) => pad + (x - minX + 40) * scale;
+      const mapY = (z) => h - pad - (z - minZ + 40) * scale;
+      g.strokeStyle = "rgba(232, 196, 140, 0.35)";
+      g.lineWidth = Math.max(2, 14.95 * 2 * scale);
+      g.beginPath();
+      samples.forEach((s, i) => {
+        if (i === 0) g.moveTo(mapX(s.p.x), mapY(s.p.z));
+        else g.lineTo(mapX(s.p.x), mapY(s.p.z));
+      });
+      g.closePath();
+      g.stroke();
+      g.strokeStyle = "#f3efe6";
+      g.lineWidth = Math.max(2, ROAD_HALF * 2 * scale);
+      g.stroke();
+      if (scenery) {
+        g.fillStyle = "rgba(120, 168, 214, 0.82)";
+        for (const building of scenery.buildings) {
+          g.save();
+          g.translate(mapX(building.x), mapY(building.z));
+          g.rotate(-building.yaw);
+          g.fillRect(-building.sx * scale / 2, -building.sz * scale / 2, building.sx * scale, building.sz * scale);
+          g.restore();
+        }
+        g.fillStyle = "#7dba6a";
+        for (const palm of scenery.palms) {
+          g.beginPath();
+          g.arc(mapX(palm.x), mapY(palm.z), Math.max(1.5, palm.radius * scale), 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = "#e0b15a";
+        for (const prop of scenery.props) {
+          g.beginPath();
+          g.arc(mapX(prop.x), mapY(prop.z), Math.max(1.2, prop.radius * scale * 0.7), 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      g.fillStyle = "#f6efe4";
+      g.font = "20px sans-serif";
+      g.fillText("Circuit clearance: road, sidewalk buffer, building and prop footprints", 24, 36);
+      camera.position.set(110, 420, 200);
+      camera.lookAt(110, 0, 200);
+      window.__peek = { x: 110, y: 420, z: 200, lx: 110, ly: 0, lz: 200 };
     },
     beach() {
       $("title").hidden = true;
