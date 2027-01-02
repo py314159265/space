@@ -13,7 +13,7 @@ const BEST_KEY = "coastline-best-lap";
 const LAPS = 3;
 const ROAD_HALF = 8.4;
 const CAR_COLORS = [0xc4452d, 0xe7e1d6, 0x1d4f78, 0xd7a441, 0x2f6b4f, 0x6d3d78, 0x2a2e36];
-const STAMP = "20270101o";
+const STAMP = "20270101bs";
 
 const canvas = document.getElementById("view");
 const $ = (id) => document.getElementById(id);
@@ -26,8 +26,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xcbb89a, 0.00092);
-const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 14000);
+scene.fog = new THREE.FogExp2(0xd4ae78, 0.00016);
+const camera = new THREE.PerspectiveCamera(58, 1, 0.55, 14000);
 
 const keys = new Set();
 const touch = { left: false, right: false, gas: false, brake: false, nitro: false, drift: false };
@@ -58,6 +58,7 @@ let palmSwayMats = [];
 let carTemplates = [];
 let envMap = null;
 let skyYaw = 2.55;
+let skyDome = null;
 let speedBlur = null;
 const clock = { t: 0 };
 
@@ -226,6 +227,7 @@ function cloneModel(src) {
     if (!obj.isMesh) return;
     obj.castShadow = true;
     obj.receiveShadow = true;
+    if (obj.geometry) obj.geometry = obj.geometry.clone();
     if (Array.isArray(obj.material)) obj.material = obj.material.map((m) => m.clone());
     else if (obj.material) obj.material = obj.material.clone();
   });
@@ -235,9 +237,9 @@ function cloneModel(src) {
 function paintMaterial(src, color) {
   const mat = new THREE.MeshPhysicalMaterial({
     color,
-    map: src.map || null,
-    normalMap: src.normalMap || null,
-    roughnessMap: src.roughnessMap || null,
+    map: null,
+    normalMap: null,
+    roughnessMap: null,
     metalness: 0.22,
     roughness: 0.34,
     clearcoat: 1,
@@ -247,14 +249,460 @@ function paintMaterial(src, color) {
   return mat;
 }
 
+function badgeIsland(meshName, center, size) {
+  const longest = Math.max(size.x, size.y, size.z);
+  const ax = Math.abs(center.x);
+  const name = (meshName || "").toLowerCase();
+  if (/wheel|tire|rim|brake|glass|wiper|light|led|seat|steer|carpet|leather|nut|axle|mirror|handle/.test(name)) return false;
+  if (ax > 0.98 && center.y > 0.78) return false;
+  const hoodPlate = ax < 0.36 && center.y > 0.62 && center.z < -1.42 && center.z > -2.36 && longest < 0.46;
+  const noseBadge = ax < 0.28 && center.y > 0.28 && center.y < 0.78 && center.z < -1.78 && center.z > -2.42 && longest < 0.42;
+  const grilleEmblem = ax < 0.22 && center.y > 0.28 && center.y < 0.64 && center.z < -1.88 && longest < 0.32;
+  const rearHorse = ax < 0.38 && center.y > 0.58 && center.y < 1.10 && center.z > 1.62 && center.z < 2.46 && longest < 0.46;
+  const rearPlate = ax < 0.28 && center.y > 0.22 && center.y < 0.62 && center.z > 1.96 && center.z < 2.48 && longest < 0.42;
+  const fenderShield = ax > 0.70 && ax < 1.00 && center.y > 0.50 && center.y < 1.00 && ((center.z > -1.86 && center.z < -0.28) || (center.z > 0.28 && center.z < 1.28)) && longest < 0.38;
+  const fenderPin = ax > 0.74 && ax < 0.86 && center.y > 0.60 && center.y < 0.80 && center.z > -1.84 && center.z < -1.42 && longest < 0.03;
+  const sideScript = ax > 0.76 && ax < 1.04 && center.y > 0.22 && center.y < 0.60 && center.z > 0.48 && center.z < 1.36 && longest < 0.42;
+  const quarterHorse = ax > 0.56 && ax < 1.00 && center.y > 0.66 && center.y < 1.10 && center.z > 1.64 && center.z < 2.38 && longest < 0.36;
+  const sideBadge = ax > 0.80 && ax < 1.00 && center.y > 0.62 && center.y < 0.92 && center.z > 0.22 && center.z < 0.70 && longest < 0.22;
+  // Body badges are relief on a continuous painted shell. Cutting those
+  // islands punches holes through the doors and fenders, so body marks
+  // are flattened later instead of deleted.
+  if (name === "body") return false;
+  if (/grill/.test(name)) {
+    const grilleMark = ax < 0.18 && center.y > 0.26 && center.y < 0.64 && center.z < -1.82 && longest < 0.26;
+    return grilleMark || grilleEmblem;
+  }
+  if (/interior/.test(name)) {
+    const round = Math.abs(size.x - size.y) < 0.05 && size.z < 0.10 && longest < 0.14;
+    const rearRound = round && ax < 0.24 && center.z > 2.02 && center.y > 0.30 && center.y < 0.80;
+    const rearTiny = longest < 0.09 && ax < 0.24 && center.z > 2.12 && center.y > 0.58;
+    const rearMark = ax < 0.18 && center.z > 2.18 && center.y > 0.66 && longest < 0.08;
+    const windshieldHorse = ax < 0.18 && center.y > 0.68 && center.y < 0.94 && center.z < -0.40 && center.z > -0.74 && longest < 0.24;
+    return rearRound || rearTiny || rearMark || windshieldHorse;
+  }
+  return hoodPlate || noseBadge || grilleEmblem || rearHorse || rearPlate || fenderShield || fenderPin || sideScript || quarterHorse;
+}
+
+function stripChromeBadges(root) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const local = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+    if (/wheel|tire|rim|brake|glass|wiper|seat|steer|carpet|leather|nut|axle/i.test(obj.name || "")) return;
+    const source = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    const pos = source.attributes.position;
+    const parent = new Int32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) parent[i] = i;
+    const find = (a) => {
+      while (parent[a] !== a) {
+        parent[a] = parent[parent[a]];
+        a = parent[a];
+      }
+      return a;
+    };
+    const union = (a, b) => {
+      a = find(a);
+      b = find(b);
+      if (a !== b) parent[b] = a;
+    };
+    const welded = new Map();
+    const keyOf = (i) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+    for (let i = 0; i < pos.count; i++) {
+      const key = keyOf(i);
+      if (welded.has(key)) union(i, welded.get(key));
+      else welded.set(key, i);
+    }
+    for (let i = 0; i < pos.count; i += 3) {
+      union(i, i + 1);
+      union(i + 1, i + 2);
+    }
+    const groups = new Map();
+    for (let i = 0; i < pos.count; i++) {
+      const id = find(i);
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(i);
+    }
+    const drop = new Set();
+    for (const ids of groups.values()) {
+      const min = new THREE.Vector3(9, 9, 9);
+      const max = new THREE.Vector3(-9, -9, -9);
+      for (const i of ids) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld).applyMatrix4(inv);
+        min.min(local);
+        max.max(local);
+      }
+      center.copy(min).add(max).multiplyScalar(0.5);
+      size.copy(max).sub(min);
+      if (badgeIsland(obj.name, center, size)) ids.forEach((i) => drop.add(i));
+    }
+    if (!drop.size) return;
+    const keep = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      if (!drop.has(i) && !drop.has(i + 1) && !drop.has(i + 2)) keep.push(i, i + 1, i + 2);
+    }
+    const next = new THREE.BufferGeometry();
+    for (const name of Object.keys(source.attributes)) {
+      const attr = source.attributes[name];
+      const array = new attr.array.constructor(keep.length * attr.itemSize);
+      for (let n = 0; n < keep.length; n++) {
+        const src = keep[n] * attr.itemSize;
+        const dst = n * attr.itemSize;
+        for (let c = 0; c < attr.itemSize; c++) array[dst + c] = attr.array[src + c];
+      }
+      next.setAttribute(name, new THREE.BufferAttribute(array, attr.itemSize, attr.normalized));
+    }
+    next.computeVertexNormals();
+    obj.geometry = next;
+  });
+}
+
+function carLocalWriter(root, obj) {
+  root.updateMatrixWorld(true);
+  obj.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert().multiply(obj.matrixWorld);
+  const toMesh = toRoot.clone().invert();
+  const local = new THREE.Vector3();
+  return {
+    read(i, pos) {
+      return local.fromBufferAttribute(pos, i).applyMatrix4(toRoot);
+    },
+    write(i, pos, point) {
+      local.copy(point).applyMatrix4(toMesh);
+      pos.setXYZ(i, local.x, local.y, local.z);
+    },
+  };
+}
+
+function solve3(m, r) {
+  const a = m.map((row, i) => row.concat(r[i]));
+  for (let i = 0; i < 3; i++) {
+    let piv = i;
+    for (let k = i + 1; k < 3; k++) if (Math.abs(a[k][i]) > Math.abs(a[piv][i])) piv = k;
+    if (Math.abs(a[piv][i]) < 1e-10) return null;
+    [a[i], a[piv]] = [a[piv], a[i]];
+    const div = a[i][i];
+    for (let c = i; c < 4; c++) a[i][c] /= div;
+    for (let k = 0; k < 3; k++) {
+      if (k === i) continue;
+      const f = a[k][i];
+      for (let c = i; c < 4; c++) a[k][c] -= f * a[i][c];
+    }
+  }
+  return [a[0][3], a[1][3], a[2][3]];
+}
+
+function fitQuadZ(samples) {
+  if (samples.length < 10) return null;
+  const ATA = Array.from({ length: 6 }, () => Array(6).fill(0));
+  const ATz = Array(6).fill(0);
+  for (const p of samples) {
+    const row = [1, p.x, p.y, p.x * p.x, p.y * p.y, p.x * p.y];
+    for (let i = 0; i < 6; i++) {
+      ATz[i] += row[i] * p.z;
+      for (let j = 0; j < 6; j++) ATA[i][j] += row[i] * row[j];
+    }
+  }
+  const coef = solveN(ATA, ATz);
+  if (!coef) return null;
+  return (p) => coef[0] + coef[1] * p.x + coef[2] * p.y + coef[3] * p.x * p.x + coef[4] * p.y * p.y + coef[5] * p.x * p.y;
+}
+
+function fitQuadX(samples) {
+  if (samples.length < 10) return null;
+  const ATA = Array.from({ length: 6 }, () => Array(6).fill(0));
+  const ATx = Array(6).fill(0);
+  for (const p of samples) {
+    const row = [1, p.y, p.z, p.y * p.y, p.z * p.z, p.y * p.z];
+    for (let i = 0; i < 6; i++) {
+      ATx[i] += row[i] * p.x;
+      for (let j = 0; j < 6; j++) ATA[i][j] += row[i] * row[j];
+    }
+  }
+  const coef = solveN(ATA, ATx);
+  if (!coef) return null;
+  return (p) => coef[0] + coef[1] * p.y + coef[2] * p.z + coef[3] * p.y * p.y + coef[4] * p.z * p.z + coef[5] * p.y * p.z;
+}
+
+function solveN(A, b) {
+  const n = b.length;
+  const M = A.map((row, i) => row.concat(b[i]));
+  for (let i = 0; i < n; i++) {
+    let piv = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[piv][i])) piv = k;
+    if (Math.abs(M[piv][i]) < 1e-12) return null;
+    [M[i], M[piv]] = [M[piv], M[i]];
+    const div = M[i][i];
+    for (let c = i; c <= n; c++) M[i][c] /= div;
+    for (let k = 0; k < n; k++) {
+      if (k === i) continue;
+      const f = M[k][i];
+      for (let c = i; c <= n; c++) M[k][c] -= f * M[i][c];
+    }
+  }
+  return M.map((row) => row[n]);
+}
+
+function fitPlane(samples, axis) {
+  if (samples.length < 6) return null;
+  let n = 0, s1 = 0, s2 = 0, s11 = 0, s22 = 0, s12 = 0, sv = 0, s1v = 0, s2v = 0;
+  for (const p of samples) {
+    const u = axis === "x" ? p.y : p.x;
+    const v = axis === "x" ? p.z : axis === "y" ? p.z : p.y;
+    const w = axis === "y" ? p.y : axis === "x" ? p.x : p.z;
+    n += 1; s1 += u; s2 += v; s11 += u * u; s22 += v * v; s12 += u * v;
+    sv += w; s1v += u * w; s2v += v * w;
+  }
+  const abc = solve3(
+    [[n, s1, s2], [s1, s11, s12], [s2, s12, s22]],
+    [sv, s1v, s2v],
+  );
+  if (!abc) return null;
+  return (p) => {
+    const u = axis === "x" ? p.y : p.x;
+    const v = axis === "x" ? p.z : axis === "y" ? p.z : p.y;
+    return abc[0] + abc[1] * u + abc[2] * v;
+  };
+}
+
+function bodyMeshes(root) {
+  const named = root.getObjectByName("body");
+  return named && named.geometry ? [named] : [];
+}
+
+function flattenBodyMesh(root, body) {
+  const pos = body.geometry.attributes.position;
+  const io = carLocalWriter(root, body);
+  const pts = [];
+  for (let i = 0; i < pos.count; i++) pts.push(io.read(i, pos).clone());
+
+  // Rear horse and script are raised relief on the painted shell. Settle
+  // only those outliers toward nearby intact panel. Fender, door, hood,
+  // and nose paint stay untouched so the arches and shut lines keep their
+  // original shape.
+  const horseMask = (p) => Math.abs(p.x) < 0.26 && p.z > 1.78 && p.z < 2.26 && p.y > 0.86;
+  const horseRing = pts.filter((p) => p.z > 1.64 && p.z < 2.36 && p.y > 0.84 && p.y < 0.918 && Math.abs(p.x) < 0.54 && !(Math.abs(p.x) < 0.28 && p.z > 1.76 && p.z < 2.28));
+  const horsePlane = fitPlane(horseRing, "y");
+  const horseFallback = horseRing.length ? horseRing.reduce((s, p) => s + p.y, 0) / horseRing.length : 0.902;
+  for (const p of pts) {
+    if (!horseMask(p)) continue;
+    const target = horsePlane ? horsePlane(p) : horseFallback;
+    if (p.y > target) p.y = target;
+  }
+
+  const adj = Array.from({ length: pts.length }, () => []);
+  const index = body.geometry.index;
+  if (index) {
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      const b = index.getX(i + 1);
+      const c = index.getX(i + 2);
+      adj[a].push(b, c);
+      adj[b].push(a, c);
+      adj[c].push(a, b);
+    }
+  } else {
+    for (let i = 0; i < pts.length; i += 3) {
+      for (const a of [i, i + 1, i + 2]) {
+        for (const b of [i, i + 1, i + 2]) if (a !== b) adj[a].push(b);
+      }
+    }
+  }
+  const origin = pts.map((p) => p.clone());
+  const settleOutliers = (mask, passes, mix, minDelta, maxDelta, maxMove) => {
+    for (let pass = 0; pass < passes; pass++) {
+      const next = pts.map((p) => p.clone());
+      for (let i = 0; i < pts.length; i++) {
+        if (!mask(pts[i]) || adj[i].length < 2) continue;
+        const seen = new Set();
+        const avg = new THREE.Vector3();
+        for (const j of adj[i]) {
+          if (seen.has(j)) continue;
+          seen.add(j);
+          avg.add(pts[j]);
+        }
+        if (seen.size < 2) continue;
+        avg.multiplyScalar(1 / seen.size);
+        const delta = avg.distanceTo(pts[i]);
+        if (delta < minDelta || delta > maxDelta) continue;
+        next[i].lerp(avg, mix);
+        const moved = next[i].distanceTo(origin[i]);
+        if (moved > maxMove) next[i].copy(origin[i]).lerp(next[i], maxMove / moved);
+      }
+      for (let i = 0; i < pts.length; i++) pts[i].copy(next[i]);
+    }
+  };
+  settleOutliers(
+    (p) => Math.abs(p.x) < 0.40 && p.y > 0.688 && p.y < 0.758 && p.z > 2.14,
+    18,
+    0.62,
+    0.0012,
+    0.028,
+    0.026,
+  );
+  settleOutliers(
+    (p) => Math.abs(p.x) > 0.70 && Math.abs(p.x) < 0.97 && p.y > 0.72 && p.y < 0.96 && p.z > 1.72 && p.z < 2.18,
+    16,
+    0.58,
+    0.0012,
+    0.030,
+    0.028,
+  );
+
+  const weldMask = (p) => (
+    (Math.abs(p.x) < 0.40 && p.y > 0.688 && p.y < 0.758 && p.z > 2.14)
+    || (Math.abs(p.x) > 0.70 && Math.abs(p.x) < 0.97 && p.y > 0.72 && p.y < 0.96 && p.z > 1.72 && p.z < 2.18)
+    || horseMask(p)
+  );
+  const buckets = new Map();
+  for (let i = 0; i < pts.length; i++) {
+    if (!weldMask(pts[i])) continue;
+    const key = `${pts[i].x.toFixed(4)},${pts[i].y.toFixed(4)},${pts[i].z.toFixed(4)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(i);
+  }
+  for (const ids of buckets.values()) {
+    if (ids.length < 2) continue;
+    const avg = new THREE.Vector3();
+    for (const i of ids) avg.add(pts[i]);
+    avg.multiplyScalar(1 / ids.length);
+    for (const i of ids) pts[i].copy(avg);
+  }
+
+  for (let i = 0; i < pos.count; i++) io.write(i, pos, pts[i]);
+  pos.needsUpdate = true;
+  body.geometry.computeVertexNormals();
+}
+
+function flattenBodyRelief(root) {
+  if (root.userData.reliefFlattened) return;
+  for (const body of bodyMeshes(root)) flattenBodyMesh(root, body);
+  root.userData.reliefFlattened = true;
+}
+
+function stripWindshieldHorse(root) {
+  const mesh = root.getObjectByName("interior_light");
+  if (!mesh || !mesh.geometry || !mesh.geometry.attributes.position) return;
+  root.updateMatrixWorld(true);
+  const io = carLocalWriter(root, mesh);
+  const source = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+  const pos = source.attributes.position;
+  const horse = (p) => Math.abs(p.x) < 0.08 && p.y > 0.69 && p.y < 0.78 && p.z < -0.43 && p.z > -0.54;
+  const horseBit = (p) => Math.abs(p.x + 0.072) < 0.06 && p.y > 0.74 && p.y < 0.88 && p.z < -0.52 && p.z > -0.70;
+  const drop = new Set();
+  for (let i = 0; i < pos.count; i += 3) {
+    const a = io.read(i, pos);
+    const b = io.read(i + 1, pos);
+    const c = io.read(i + 2, pos);
+    const mid = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+    if (horse(mid) || horseBit(mid) || horse(a) || horse(b) || horse(c)) {
+      drop.add(i);
+      drop.add(i + 1);
+      drop.add(i + 2);
+    }
+  }
+  if (!drop.size) return;
+  const keep = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    if (!drop.has(i) && !drop.has(i + 1) && !drop.has(i + 2)) keep.push(i, i + 1, i + 2);
+  }
+  const next = new THREE.BufferGeometry();
+  for (const name of Object.keys(source.attributes)) {
+    const attr = source.attributes[name];
+    const array = new attr.array.constructor(keep.length * attr.itemSize);
+    for (let n = 0; n < keep.length; n++) {
+      const src = keep[n] * attr.itemSize;
+      const dst = n * attr.itemSize;
+      for (let c = 0; c < attr.itemSize; c++) array[dst + c] = attr.array[src + c];
+    }
+    next.setAttribute(name, new THREE.BufferAttribute(array, attr.itemSize, attr.normalized));
+  }
+  next.computeVertexNormals();
+  mesh.geometry = next;
+}
+
+function stripBrandMarks(root) {
+  stripChromeBadges(root);
+  stripWindshieldHorse(root);
+  flattenBodyRelief(root);
+  for (const body of bodyMeshes(root)) {
+    if (body.material && body.material.color) {
+      body.material.side = THREE.FrontSide;
+      body.material.needsUpdate = true;
+    }
+  }
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const meshName = (obj.name || "").toLowerCase();
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const branded = /yellow_trim|^centre|^blue$|steering_centre|steering.?emblem|license|emblem|logo|badge|ferrari|khronos|pininfarina|3dcommunes/.test(meshName)
+      || mats.some((mat) => /license|ferrari_yellow|khronos/.test((mat && mat.name || "").toLowerCase()));
+    if (branded) {
+      obj.visible = false;
+      obj.geometry = new THREE.BufferGeometry();
+      return;
+    }
+    for (const mat of mats) {
+      if (!mat) continue;
+      const matName = (mat.name || "").toLowerCase();
+      if (/ferrari_yellow|yellow/.test(matName) && mat.color) {
+        mat.color.setHex(0xc5c9ce);
+        mat.metalness = 0.82;
+        mat.roughness = 0.28;
+        mat.needsUpdate = true;
+      }
+      if (mat.color && !/paint|body_color|body/.test(matName)) {
+        const { r, g, b } = mat.color;
+        if (r > 0.52 && g > 0.38 && b < 0.28 && r > b * 1.8) {
+          mat.color.setHex(0xb8bdc2);
+          mat.metalness = 0.78;
+          mat.roughness = 0.32;
+          mat.needsUpdate = true;
+        }
+      }
+      if (mat.emissiveMap && matName !== "dashboard") {
+        mat.emissiveMap = null;
+        if (mat.emissive) mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+        mat.needsUpdate = true;
+      }
+      if (mat.map && (matName === "license" || /khronos|logo|badge/.test(matName))) {
+        mat.map = null;
+        mat.color = new THREE.Color(0x1a1c1e);
+        mat.needsUpdate = true;
+      }
+      if (/tireside/.test(matName)) {
+        mat.map = null;
+        mat.normalMap = null;
+        mat.color = new THREE.Color(0x1a1b1d);
+        mat.roughness = 0.86;
+        mat.metalness = 0.04;
+        mat.needsUpdate = true;
+      }
+      if (mat.emissiveMap) {
+        mat.emissiveMap = null;
+        if (mat.emissive) mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+        mat.needsUpdate = true;
+      }
+    }
+  });
+}
+
 function dressCar(root, color) {
   const brakes = [];
+  stripBrandMarks(root);
   root.traverse((obj) => {
-    if (!obj.isMesh || !obj.material) return;
+    if (!obj.isMesh || !obj.material || obj.visible === false) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     const next = mats.map((mat) => {
       const name = (mat.name || "").toLowerCase();
-      if (/paint|body_color|body/.test(name) && !/glass|hoodunder|interior/.test(name)) {
+      const meshName = (obj.name || "").toLowerCase();
+      const paintable = /paint|body_color|body/.test(name) || /^(body|body.*color)/.test(meshName);
+      if (paintable && !/glass|hoodunder|interior|light|wheel|tire|brake|windshield|window/.test(name + " " + meshName)) {
         return paintMaterial(mat, color);
       }
       if (/glass/.test(name)) {
@@ -302,19 +750,43 @@ function collectWheels(root) {
   return wheels;
 }
 
+function markerPoint(root, names) {
+  const point = new THREE.Vector3();
+  let count = 0;
+  const acc = new THREE.Vector3();
+  for (const name of names) {
+    const obj = root.getObjectByName(name);
+    if (!obj) continue;
+    obj.getWorldPosition(point);
+    acc.add(point);
+    count += 1;
+  }
+  return count ? acc.multiplyScalar(1 / count) : null;
+}
+
+function faceNoseForward(root) {
+  root.updateMatrixWorld(true);
+  const front = markerPoint(root, ["wheel_fl", "wheel_fr", "WheelFrontL", "WheelFrontR", "lights", "BodyHeadlights"]);
+  const rear = markerPoint(root, ["wheel_rl", "wheel_rr", "WheelRearL", "WheelRearR", "lights_red", "BodyTaillights"]);
+  if (front && rear && front.z < rear.z) root.rotateY(Math.PI);
+  root.updateMatrixWorld(true);
+}
+
 function fitCar(root) {
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
   const longest = Math.max(size.x, size.z);
   const scale = 4.45 / Math.max(longest, 0.001);
   root.scale.setScalar(scale);
-  box.setFromObject(root);
-  root.position.y -= box.min.y;
-  // Face +Z, matching the arcade heading.
   if (size.x > size.z) root.rotation.y = Math.PI / 2;
+  root.updateMatrixWorld(true);
   const fitted = new THREE.Box3().setFromObject(root);
   const fittedSize = fitted.getSize(new THREE.Vector3());
   if (fittedSize.x > fittedSize.z) root.rotation.y += Math.PI / 2;
+  faceNoseForward(root);
+  root.updateMatrixWorld(true);
+  box.setFromObject(root);
+  root.position.y -= box.min.y;
   return root;
 }
 
@@ -359,48 +831,67 @@ function peakFbm(x, z) {
   return v;
 }
 
-function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDiff) {
-  const geo = new THREE.PlaneGeometry(1280, 1080, quality === "high" ? 280 : 110, quality === "high" ? 236 : 92);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  // Sugarloaf and Dois Irmaos: steep granite walls, broken crowns, vegetated feet.
-  const peaks = [
-    [-268, -18, 348, 112, 0.32, 0.18],
-    [-78, 42, 428, 128, 0.26, -0.12],
-    [18, 96, 302, 76, 0.36, 0.22],
-    [148, -4, 386, 120, 0.28, 0.08],
-    [292, 86, 268, 98, 0.34, -0.16],
-    [-168, 176, 246, 102, 0.38, 0.1],
-    [52, 228, 214, 88, 0.4, -0.2],
-    [236, 206, 192, 82, 0.42, 0.14],
-  ];
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    let h = 0;
-    for (const [px, pz, ph, pr, sharp, skew] of peaks) {
-      const dx = (x - px) / pr + skew * 0.15;
-      const dz = (z - pz) / (pr * 0.66);
-      const ang = Math.atan2(dz, dx);
-      const warp = peakFbm(x * 0.01 + px, z * 0.011 + pz) * 0.28
-        + Math.sin(ang * 4.0 + px * 0.03) * 0.06
-        + Math.sin(ang * 9.0 - pz * 0.02) * 0.03;
-      const r = Math.hypot(dx, dz) + warp;
-      if (r >= 1.3) continue;
-      const wall = Math.pow(Math.max(0, 1 - Math.min(r, 1)), sharp);
-      const crown = Math.pow(Math.max(0, 1 - r * r), 0.5);
-      const dome = ph * (wall * 0.62 + crown * 0.38);
-      const shoulder = ph * 0.18 * Math.pow(Math.max(0, 1 - r / 1.3), 1.2);
-      h = Math.max(h, dome + shoulder);
+function makeDomeGeometry(radius, height, seed, segs) {
+  const rings = segs;
+  const slices = segs * 2;
+  const positions = [];
+  const indices = [];
+  const squash = 0.86 + 0.05 * Math.sin(seed * 1.7);
+  const lean = 0.012 * Math.sin(seed * 0.9);
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    // Sugarloaf: broad rounded crown, steep granite flanks, gentler forested foot.
+    const ang = t * Math.PI * 0.5;
+    const y0 = height * Math.pow(Math.max(0, Math.cos(ang)), 0.58);
+    const r0 = radius * (0.28 + 0.58 * Math.pow(Math.sin(ang), 0.78));
+    const foot = radius * Math.pow(t, 1.72) * 0.36;
+    for (let j = 0; j < slices; j++) {
+      const a = (j / slices) * Math.PI * 2;
+      const nx = Math.cos(a);
+      const nz = Math.sin(a);
+      const warp = peakFbm(nx * 1.15 + seed, nz * 1.15 - seed * 0.7);
+      const ridge = 0.5 + 0.5 * Math.sin(a * 2.0 + seed) * Math.sin(a * 3.0 - seed * 0.4);
+      const gully = Math.pow(Math.abs(Math.sin(a * 2.0 + seed * 0.6)), 2.4);
+      const crag = peakFbm(nx * 3.2 - seed, nz * 3.2 + seed * 0.4);
+      const cliff = peakFbm(nx * 6.4 + seed * 0.3, nz * 6.1 - seed);
+      const fracture = peakFbm(nx * 9.2 - seed * 0.5, nz * 8.7 + seed);
+      const chip = peakFbm(nx * 14.0 + t * 5.2 + seed, nz * 13.4 - t * 4.6);
+      const scar = peakFbm(nx * 4.4 + t * 2.8 + seed, nz * 4.1 - t * 3.1);
+      const steep = Math.pow(Math.sin(ang), 0.82);
+      const crownCalm = Math.min(1, Math.max(0, (t - 0.06) / 0.38));
+      const r = (r0 + foot) * (1 + warp * 0.052 + (ridge - 0.5) * 0.048 * t - gully * 0.058 * t + crag * 0.072 * steep * crownCalm + cliff * 0.084 * steep + fracture * 0.048 * steep + chip * 0.024 * steep + scar * 0.038 * steep);
+      const y = i === rings ? 0 : Math.max(0, y0
+        + (warp * 6.2 + (ridge - 0.5) * 5.4 - gully * 7.0) * Math.sin(t * Math.PI) * (0.22 + 0.78 * crownCalm)
+        + crag * 10.2 * Math.sin(t * Math.PI) * crownCalm
+        + cliff * 12.4 * steep * Math.sin(t * Math.PI)
+        + fracture * 7.0 * steep * Math.sin(t * Math.PI)
+        + chip * 3.4 * steep * Math.sin(t * Math.PI)
+        + scar * 5.6 * steep * Math.sin(t * Math.PI)
+        - gully * 6.2 * Math.sin(t * Math.PI));
+      positions.push(nx * r + lean * y, y, nz * r * squash);
     }
-    const ridge = Math.max(0, peakFbm(x * 0.006, z * 0.0054)) * 48;
-    const gully = Math.abs(peakFbm(x * 0.016 + 8.0, z * 0.015)) * 36;
-    const strata = Math.sin(x * 0.042 + peakFbm(x * 0.02, z * 0.018) * 2.6) * 9;
-    const grit = peakFbm(x * 0.034, z * 0.031) * 16 + peakFbm(x * 0.1, z * 0.092) * 6.2;
-    const mask = Math.min(1, h / 18);
-    pos.setY(i, Math.max(0, h + (ridge - gully + strata + grit) * mask));
   }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < slices; j++) {
+      const a = i * slices + j;
+      const b = a + slices;
+      const a1 = i * slices + ((j + 1) % slices);
+      const b1 = (i + 1) * slices + ((j + 1) % slices);
+      indices.push(a, b, a1, a1, b, b1);
+    }
+  }
+  const apex = positions.length / 3;
+  positions.push(0, height * 1.008, 0);
+  for (let j = 0; j < slices; j++) indices.push(apex, j, (j + 1) % slices);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDiff) {
   [rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDiff].forEach((tex) => {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(1, 1);
@@ -414,11 +905,12 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
       aerialNor: { value: aerialNor },
       grassMap: { value: grassDiff },
       uSun: { value: sunDir },
-      uSunColor: { value: new THREE.Color(0xffc089) },
-      fogColor: { value: scene.fog.color },
+      uSunColor: { value: new THREE.Color(0xffd2a0) },
+      fogColor: { value: new THREE.Color(0xd8b07a) },
       fogDensity: { value: scene.fog.density },
     },
     fog: false,
+    toneMapped: true,
     vertexShader: `
       varying vec3 vPos;
       varying vec3 vNrm;
@@ -452,45 +944,172 @@ function makePeaks(rockDiff, rockNor, rockRough, aerialDiff, aerialNor, grassDif
         vec3 z = texture2D(map, p.xy * scale).rgb;
         return x * w.x + y * w.y + z * w.z;
       }
+      float hash21(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      vec3 toLinear(vec3 c) {
+        return pow(max(c, vec3(0.0)), vec3(2.2));
+      }
       void main() {
         vec3 n = normalize(vNrm);
         vec3 w = pow(abs(n), vec3(4.0));
         w /= max(w.x + w.y + w.z, 0.0001);
-        vec3 rock = triplanar(rockMap, vPos, w, 0.038);
-        vec3 aerial = triplanar(aerialMap, vPos, w, 0.014);
-        vec3 nTex = triplanar(rockNor, vPos, w, 0.046) * 2.0 - 1.0;
-        vec3 nAir = triplanar(aerialNor, vPos, w, 0.016) * 2.0 - 1.0;
-        n = normalize(n + vec3(nTex.x, nTex.z, nTex.y) * 0.95 + vec3(nAir.x, 0.0, nAir.z) * 0.55);
-        float rough = triplanar(rockRough, vPos, w, 0.046).r;
-        rock = mix(rock * vec3(1.04, 1.0, 0.94), aerial * vec3(1.06, 1.04, 0.94), 0.7);
-        float slope = clamp(1.0 - n.y, 0.0, 1.0);
+        vec3 rockTex = triplanar(rockMap, vPos, w, 0.032);
+        vec3 rockTexB = triplanar(rockMap, vPos + vec3(17.0, 9.0, 13.0), w, 0.015);
+        vec3 aerialTex = triplanar(aerialMap, vPos, w, 0.017);
+        vec3 nGeo = n;
+        vec3 nTex = triplanar(rockNor, vPos, w, 0.040) * 2.0 - 1.0;
+        vec3 nAir = triplanar(aerialNor, vPos, w, 0.019) * 2.0 - 1.0;
+        n = normalize(n + vec3(nTex.x, nTex.z, nTex.y) * 1.95 + vec3(nAir.x, 0.0, nAir.z) * 1.20);
+        float rough = triplanar(rockRough, vPos, w, 0.038).r;
+        float slope = clamp(1.0 - nGeo.y, 0.0, 1.0);
         float elev = vPos.y;
-        float mottling = 0.5 + 0.5 * sin(vPos.x * 0.017 + vPos.z * 0.013) * sin(vPos.z * 0.011 - vPos.x * 0.009);
-        float canopy = (1.0 - smoothstep(0.22, 0.62, slope)) * (1.0 - smoothstep(48.0, 210.0, elev));
-        canopy = max(canopy, (1.0 - smoothstep(4.0, 150.0, elev)) * (1.0 - smoothstep(0.38, 0.78, slope)));
-        canopy = max(canopy, (1.0 - smoothstep(0.4, 0.7, slope)) * mottling * 0.78);
-        canopy *= clamp(0.42 + mottling * 0.85, 0.2, 1.0);
-        vec3 grass = texture2D(grassMap, vPos.xz * 0.038).rgb;
-        vec3 foliage = mix(vec3(0.14, 0.26, 0.09), grass * vec3(0.58, 0.88, 0.38), 0.72);
-        foliage = mix(foliage, aerial * vec3(0.5, 0.74, 0.34), 0.32);
-        vec3 albedo = mix(rock, foliage, clamp(canopy, 0.0, 1.0));
+        float streak = pow(abs(sin(vPos.x * 0.028 + vPos.z * 0.011 + sin(elev * 0.009) * 1.8)), 0.26);
+        streak = max(streak, pow(abs(sin(vPos.x * 0.014 - vPos.z * 0.010 + elev * 0.006)), 0.34));
+        streak = max(streak, pow(abs(sin(vPos.z * 0.036 + elev * 0.007)), 0.38) * 0.98);
+        float crack = smoothstep(0.12, 0.68, abs(sin(vPos.x * 0.078 + vPos.z * 0.052 + elev * 0.022)));
+        float broken = smoothstep(0.08, 0.60, abs(sin(vPos.x * 0.13 + vPos.z * 0.078) * sin(elev * 0.046)));
+        vec3 rockMix = mix(rockTex, rockTexB, 0.42);
+        vec3 cliffTex = mix(rockMix, aerialTex, 0.34);
+        vec3 granite = mix(cliffTex, rockMix, 0.40);
+        granite = mix(granite, vec3(0.54, 0.55, 0.57), 0.68);
+        granite *= vec3(0.92, 0.93, 0.95);
+        float darkFace = smoothstep(0.12, 0.50, slope);
+        float streakMask = clamp(0.06 + 0.94 * streak, 0.0, 1.0);
+        granite = mix(granite, granite * vec3(0.16, 0.17, 0.19), darkFace * streakMask * 0.96);
+        granite = mix(granite, granite * vec3(0.26, 0.27, 0.28), crack * darkFace * 0.66);
+        granite = mix(granite, granite * vec3(0.30, 0.30, 0.29), broken * darkFace * 0.62);
+        float mottling = 0.5 + 0.5 * sin(vPos.x * 0.018 + vPos.z * 0.014) * sin(vPos.z * 0.012 - vPos.x * 0.010);
+        float gentle = smoothstep(0.00, 0.46, nGeo.y);
+        float canopy = gentle * (1.0 - smoothstep(360.0, 600.0, elev));
+        canopy = max(canopy, (1.0 - smoothstep(6.0, 500.0, elev)) * smoothstep(-0.10, 0.28, nGeo.y));
+        float baseForest = 1.0 - smoothstep(0.0, 340.0, elev);
+        canopy = max(canopy, baseForest * smoothstep(-0.18, 0.18, nGeo.y));
+        canopy *= clamp(0.84 + mottling * 0.24, 0.70, 1.0);
+        canopy *= 1.0 - darkFace * 0.36;
+        canopy *= 1.0 - smoothstep(580.0, 710.0, elev);
+        vec3 grassTex = texture2D(grassMap, vPos.xz * 0.026).rgb;
+        vec3 aerialGrass = triplanar(aerialMap, vPos, w, 0.015);
+        float grassLuma = dot(grassTex, vec3(0.30, 0.50, 0.20));
+        vec3 foliage = mix(vec3(0.07, 0.34, 0.08), vec3(0.18, 0.56, 0.12), grassLuma);
+        foliage = mix(foliage, aerialGrass * vec3(0.32, 0.82, 0.24), 0.20);
+        foliage = mix(foliage, vec3(0.04, 0.20, 0.05), 0.05 + 0.08 * mottling);
+        vec3 albedo = mix(granite, foliage, clamp(canopy, 0.0, 1.0));
         float ndl = max(dot(n, normalize(uSun)), 0.0);
-        float wrap = ndl * 0.7 + 0.22;
-        float hemi = n.y * 0.28 + 0.24;
-        float spec = pow(max(dot(reflect(-normalize(uSun), n), normalize(cameraPosition - vPos)), 0.0), mix(12.0, 36.0, 1.0 - rough));
-        vec3 col = albedo * (vec3(0.34, 0.4, 0.46) * hemi + uSunColor * wrap * 1.55);
-        col += uSunColor * spec * 0.12 * (1.0 - canopy);
+        float wrap = ndl * 0.56 + 0.28;
+        float hemi = n.y * 0.26 + 0.40;
+        float spec = pow(max(dot(reflect(-normalize(uSun), n), normalize(cameraPosition - vPos)), 0.0), mix(12.0, 34.0, 1.0 - rough));
+        vec3 col = albedo * (vec3(0.62, 0.66, 0.72) * hemi + vec3(1.00, 0.92, 0.78) * wrap);
+        col += uSunColor * spec * 0.06 * (1.0 - canopy);
         float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        col = mix(col, fogColor, clamp(fogFactor * 1.15, 0.0, 1.0));
+        float haze = smoothstep(980.0, 2600.0, vFogDepth);
+        vec3 hazeCol = mix(fogColor, vec3(0.74, 0.66, 0.52), 0.22);
+        col = mix(col, hazeCol, clamp(fogFactor * 0.08 + haze * 0.22, 0.0, 0.28));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(140, -8, 640);
-  mesh.receiveShadow = false;
-  mesh.castShadow = false;
-  mesh.userData.peakMat = mat;
+  const group = new THREE.Group();
+  const segs = quality === "high" ? 96 : 64;
+  // Sugarloaf domes sit inland of the city, high enough to rise above the
+  // skyline with haze, and well clear of the boulevard. Track max is about
+  // x=222, z=414. The near cluster is framed by the title and seafront
+  // cameras; the farther range stays off the road.
+  const peaks = [
+    [860, 1180, 780, 246, 1.2],
+    [980, 1300, 810, 262, 1.9],
+    [920, 1420, 740, 238, 1.7],
+    [1120, 1360, 760, 268, 2.5],
+    [1080, 1500, 720, 242, 2.4],
+    [1240, 1540, 790, 276, 3.6],
+    [1380, 1460, 730, 250, 4.8],
+    [1160, 1640, 710, 236, 5.5],
+    [1320, 1680, 820, 284, 6.1],
+    [1500, 1580, 720, 246, 6.8],
+    [1280, 1780, 760, 262, 7.4],
+    [1460, 1800, 780, 270, 8.2],
+    [1360, 1900, 800, 274, 9.0],
+    [1620, 1740, 730, 248, 10.1],
+    [1520, 1980, 750, 258, 11.0],
+    [1700, 1900, 740, 252, 11.8],
+  ];
+  peaks.forEach(([x, z, height, radius, seed]) => {
+    const mesh = new THREE.Mesh(makeDomeGeometry(radius, height, seed, segs), mat);
+    mesh.position.set(x, -2, z);
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  });
+  group.userData.peakMat = mat;
+  return group;
+}
+
+function makeSunsetSky(hdr) {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    toneMapped: true,
+    uniforms: {
+      uMap: { value: hdr },
+      uYaw: { value: skyYaw },
+      uSun: { value: sunDir },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uYaw;
+      uniform vec3 uSun;
+      varying vec3 vDir;
+      vec3 rotateY(vec3 d, float a) {
+        float c = cos(a); float s = sin(a);
+        return vec3(c * d.x + s * d.z, d.y, -s * d.x + c * d.z);
+      }
+      vec2 equirect(vec3 d) {
+        return vec2(atan(d.z, d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.1415926 + 0.5);
+      }
+      vec3 toLinear(vec3 c) {
+        return pow(c, vec3(2.2));
+      }
+      void main() {
+        vec3 dir = normalize(vDir);
+        vec3 hdr = texture2D(uMap, equirect(rotateY(dir, -uYaw))).rgb;
+        float lum = dot(hdr, vec3(0.30, 0.50, 0.20));
+        vec3 mapped = hdr / (hdr + vec3(0.72));
+        mapped *= 1.0 / (1.0 + max(0.0, lum - 1.35) * 2.10);
+        float horizon = 1.0 - smoothstep(-0.02, 0.28, dir.y);
+        float zenith = smoothstep(0.18, 0.88, dir.y);
+        vec3 horizonCol = vec3(1.00, 0.62, 0.26);
+        vec3 lowCol = vec3(0.99, 0.76, 0.42);
+        vec3 midCol = vec3(0.78, 0.70, 0.58);
+        vec3 zenithCol = vec3(0.42, 0.56, 0.76);
+        vec3 grade = mix(horizonCol, lowCol, smoothstep(-0.14, 0.07, dir.y));
+        grade = mix(grade, midCol, smoothstep(0.07, 0.34, dir.y));
+        grade = mix(grade, zenithCol, zenith);
+        grade = mix(grade, lowCol, horizon * 0.32);
+        vec3 warmHdr = mapped * vec3(1.22, 1.04, 0.76);
+        vec3 col = mix(toLinear(grade), warmHdr, 0.30);
+        col = mix(col, toLinear(horizonCol), horizon * 0.26);
+        float sunDot = max(dot(dir, normalize(uSun)), 0.0);
+        float disk = pow(sunDot, 120000.0);
+        float glow = pow(sunDot, 1400.0) * 0.00045 * horizon + pow(sunDot, 96.0) * 0.00012 * horizon;
+        col += toLinear(vec3(1.0, 0.80, 0.42)) * (disk * 0.0007 + glow);
+        float dither = fract(sin(dot(dir.xz * 90.0 + dir.y * 40.0, vec2(12.9898, 78.233))) * 43758.5453);
+        col += (dither - 0.5) * 0.0024;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 32), mat);
+  mesh.frustumCulled = false;
+  mesh.userData.skyMat = mat;
   return mesh;
 }
 
@@ -499,18 +1118,29 @@ function oceanRibbon(halfInner, halfOuter, y, material, strips) {
   const shore = [];
   const idx = [];
   const n = samples.length;
+  const along = quality === "high" ? 3 : 2;
+  const rows = n * along;
   const cols = strips + 1;
-  for (let i = 0; i <= n; i++) {
-    const s = samples[i % n];
+  for (let i = 0; i <= rows; i++) {
+    const f = (i / along) % n;
+    const i0 = Math.floor(f) % n;
+    const i1 = (i0 + 1) % n;
+    const u = f - Math.floor(f);
+    const a = samples[i0];
+    const b = samples[i1];
+    const px = a.p.x + (b.p.x - a.p.x) * u;
+    const pz = a.p.z + (b.p.z - a.p.z) * u;
+    const sx = a.side.x + (b.side.x - a.side.x) * u;
+    const sz = a.side.z + (b.side.z - a.side.z) * u;
+    const sl = Math.hypot(sx, sz) || 1;
     for (let c = 0; c < cols; c++) {
       const t = c / strips;
-      const half = halfInner + (halfOuter - halfInner) * t;
-      const p = s.p.clone().addScaledVector(s.side, half);
-      pos.push(p.x, y, p.z);
-      shore.push(1 - t);
+      const half = halfInner + (halfOuter - halfInner) * Math.pow(t, 0.82);
+      pos.push(px + (sx / sl) * half, y, pz + (sz / sl) * half);
+      shore.push(Math.max(0, 1 - Math.abs(half - halfInner) / 78));
     }
   }
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < rows; i++) {
     for (let c = 0; c < strips; c++) {
       const a = i * cols + c;
       const b = a + cols;
@@ -535,12 +1165,13 @@ function makeWater() {
       uEnv: { value: scene.background },
       uSun: { value: sunDir.clone() },
       uYaw: { value: skyYaw },
-      uDeep: { value: new THREE.Color(0x042433) },
-      uShore: { value: new THREE.Color(0x0c5c62) },
+      uDeep: { value: new THREE.Color(0x04182e) },
+      uShore: { value: new THREE.Color(0x1cb8b4) },
       fogColor: { value: scene.fog.color },
       fogDensity: { value: scene.fog.density },
     },
     fog: false,
+    toneMapped: true,
     vertexShader: `
       uniform float uTime;
       attribute float shore;
@@ -550,17 +1181,24 @@ function makeWater() {
       varying float vShore;
       void main() {
         vec3 p = position;
-        float w1 = sin(p.x * 0.046 + uTime * 0.78) * 0.42;
-        float w2 = sin(p.z * 0.033 - uTime * 0.58) * 0.3;
-        float w3 = sin((p.x + p.z) * 0.074 + uTime * 1.2) * 0.16;
-        float w4 = sin(p.x * 0.14 - p.z * 0.1 + uTime * 1.85) * 0.09;
-        float shoreLift = shore * sin(p.x * 0.08 + p.z * 0.05 + uTime * 1.4) * 0.12;
-        p.y += w1 + w2 + w3 + w4 + shoreLift;
+        float w1 = sin(p.x * 0.017 + p.z * 0.013 + uTime * 0.62) * 0.07;
+        float w2 = sin(p.z * 0.015 - p.x * 0.011 - uTime * 0.48) * 0.055;
+        float w3 = sin((p.x * 0.6 + p.z) * 0.039 + uTime * 1.05) * 0.034;
+        float w4 = sin(p.x * 0.09 - p.z * 0.07 + uTime * 1.6) * 0.022;
+        float w5 = sin(p.x * 0.19 + p.z * 0.16 - uTime * 2.1) * 0.014;
+        float w6 = sin(p.x * 0.33 - p.z * 0.27 + uTime * 2.4) * 0.009;
+        float w7 = sin(p.x * 0.051 + p.z * 0.073 - uTime * 0.77) * 0.018;
+        float w8 = sin(p.x * 0.127 - p.z * 0.094 + uTime * 1.33) * 0.012;
+        float shoreLift = shore * sin(p.x * 0.08 + p.z * 0.05 + uTime * 1.4) * 0.1;
+        p.y += w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + shoreLift;
         vec4 world = modelMatrix * vec4(p, 1.0);
         vWorld = world.xyz;
         vShore = shore;
-        float dx = -0.046 * 0.28 * cos(p.x * 0.046 + uTime * 0.78) - 0.14 * 0.05 * cos(p.x * 0.14 - p.z * 0.1 + uTime * 1.85);
-        float dz = -0.033 * 0.2 * cos(p.z * 0.033 - uTime * 0.58);
+        float dx = -0.017 * 0.09 * cos(p.x * 0.017 + p.z * 0.013 + uTime * 0.62)
+          - 0.09 * 0.022 * cos(p.x * 0.09 - p.z * 0.07 + uTime * 1.6)
+          - 0.19 * 0.012 * cos(p.x * 0.19 + p.z * 0.16 - uTime * 2.1);
+        float dz = -0.015 * 0.07 * cos(p.z * 0.015 - p.x * 0.011 - uTime * 0.48)
+          - 0.039 * 0.04 * cos((p.x * 0.6 + p.z) * 0.039 + uTime * 1.05);
         vNrm = normalize(vec3(dx, 1.0, dz));
         vec4 mv = viewMatrix * world;
         vFogDepth = -mv.z;
@@ -587,41 +1225,94 @@ function makeWater() {
       vec2 equirect(vec3 d) {
         return vec2(atan(d.z, d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.1415926 + 0.5);
       }
+      vec3 toLinear(vec3 c) {
+        return pow(max(c, vec3(0.0)), vec3(2.2));
+      }
       void main() {
         vec3 view = normalize(cameraPosition - vWorld);
         vec3 n = normalize(vNrm);
-        float fres = pow(1.0 - max(dot(view, n), 0.0), 2.6);
+        float nJitter = sin(vWorld.x * 0.21 + vWorld.z * 0.27 + uTime * 0.85) * 0.028;
+        float nJitter2 = sin(vWorld.x * 0.47 - vWorld.z * 0.39 - uTime * 1.25) * 0.022;
+        float nJitter3 = sin(vWorld.x * 0.93 + vWorld.z * 0.81 + uTime * 1.9) * 0.018;
+        float nJitter4 = sin(vWorld.x * 1.67 - vWorld.z * 1.41 - uTime * 2.4) * 0.014;
+        float nJitter5 = sin(vWorld.x * 2.9 + vWorld.z * 2.4 + uTime * 3.1) * 0.011;
+        float nJitter6 = sin(vWorld.x * 4.8 - vWorld.z * 4.1 + uTime * 3.8) * 0.008;
+        n = normalize(n + vec3(nJitter + nJitter2 + nJitter3 + nJitter5, 0.0, nJitter * 0.55 - nJitter2 + nJitter4 + nJitter6));
+        float fres = pow(1.0 - max(dot(view, n), 0.0), 3.8);
         vec3 refl = reflect(-view, n);
         refl.y = abs(refl.y);
-        vec3 env = texture2D(uEnv, equirect(rotateY(refl, -uYaw))).rgb;
-        env = env / (env + vec3(1.35));
-        env *= vec3(0.55, 0.64, 0.74);
+        vec3 hdr = texture2D(uEnv, equirect(rotateY(refl, -uYaw))).rgb;
+        vec3 env = hdr / (hdr + vec3(1.15));
+        env = mix(env, toLinear(vec3(0.015, 0.08, 0.18)), 0.34);
+        env = mix(env, toLinear(vec3(1.00, 0.86, 0.56)), pow(max(dot(refl, normalize(uSun)), 0.0), 36.0) * 0.74);
         float shore = clamp(vShore, 0.0, 1.0);
-        float depthTint = smoothstep(0.0, 0.78, shore);
-        vec3 water = mix(uDeep, uShore, depthTint * 0.72);
-        float sparkle = sin(vWorld.x * 1.7 + uTime * 2.2) * sin(vWorld.z * 1.3 - uTime * 1.6);
-        float spec = pow(max(dot(reflect(-normalize(uSun), n), view), 0.0), 180.0);
-        float foamBand = smoothstep(0.68, 0.96, shore);
-        float foamWave = 0.45 + 0.55 * sin(vWorld.x * 0.22 + vWorld.z * 0.31 + uTime * 1.8);
-        float foam = foamBand * foamWave * (0.55 + 0.45 * sin(vWorld.z * 0.9 + uTime * 2.4));
-        vec3 col = mix(water, env, 0.08 + fres * 0.34);
-        col += vec3(1.0, 0.84, 0.55) * spec * 2.4;
-        col += vec3(0.22, 0.48, 0.52) * max(sparkle, 0.0) * 0.05 * (1.0 - shore);
-        col = mix(col, vec3(0.82, 0.88, 0.86), clamp(foam, 0.0, 1.0) * 0.88);
+        float depthJitter = sin(vWorld.x * 0.011 + vWorld.z * 0.009) * 0.078
+          + sin(vWorld.x * 0.029 - vWorld.z * 0.021) * 0.054
+          + sin(vWorld.x * 0.067 + vWorld.z * 0.057) * 0.038
+          + sin(vWorld.x * 0.15 - vWorld.z * 0.13) * 0.026
+          + sin(vWorld.x * 0.33 + vWorld.z * 0.29) * 0.018
+          + sin(vWorld.x * 0.71 - vWorld.z * 0.63) * 0.012
+          + sin(vWorld.x * 1.27 + vWorld.z * 1.11) * 0.008;
+        float depthTint = smoothstep(0.0, 1.0, clamp(shore + depthJitter * 0.70, 0.0, 1.0));
+        depthTint = depthTint * depthTint * (3.0 - 2.0 * depthTint);
+        depthTint = pow(depthTint, 0.66);
+        vec3 water = mix(toLinear(vec3(0.001, 0.012, 0.052)), toLinear(vec3(0.02, 0.78, 0.86)), depthTint);
+        water = mix(water, toLinear(vec3(0.03, 0.64, 0.78)), depthTint * 0.28);
+        water += (sin(vWorld.x * 0.08 + vWorld.z * 0.06) * 0.014 + sin(vWorld.x * 0.19 - vWorld.z * 0.14) * 0.012) * vec3(0.02, 0.09, 0.12);
+        water = mix(water, toLinear(vec3(0.0003, 0.0035, 0.018)), (1.0 - depthTint) * 0.96);
+        float hash = fract(sin(dot(floor(vWorld.xz * 22.4), vec2(127.1, 311.7))) * 43758.5453);
+        float sparkle = step(0.972, hash) * (0.55 + 0.45 * sin(uTime * 8.0 + hash * 22.0));
+        float spec = pow(max(dot(reflect(-normalize(uSun), n), view), 0.0), 220.0);
+        float mid = pow(max(dot(reflect(-normalize(uSun), n), view), 0.0), 48.0);
+        float broad = pow(max(dot(reflect(-normalize(uSun), n), view), 0.0), 14.0);
+        vec3 sunRef = reflect(-normalize(uSun), n);
+        float path = pow(max(dot(normalize(vec3(sunRef.x, 0.0, sunRef.z)), normalize(vec3(view.x, 0.0, view.z) + vec3(0.0001))), 0.0), 8.0);
+        float foamBand = smoothstep(0.90, 0.998, shore);
+        float foamWave = 0.45 + 0.55 * sin(vWorld.x * 0.18 + vWorld.z * 0.27 + uTime * 1.6);
+        float foam = foamBand * foamWave * (0.55 + 0.45 * sin(vWorld.z * 0.7 + uTime * 2.1));
+        float dither = fract(sin(dot(vWorld.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        float dither2 = fract(sin(dot(vWorld.xz * 2.7, vec2(39.346, 11.135))) * 23421.631);
+        float dither3 = fract(sin(dot(vWorld.xz * 0.41, vec2(19.19, 47.77))) * 19341.17);
+        float dither4 = fract(sin(dot(vWorld.xz * 5.3, vec2(27.17, 61.91))) * 17431.53);
+        float dither5 = fract(sin(dot(vWorld.xz * 0.17, vec2(8.17, 33.41))) * 12543.21);
+        vec3 col = mix(water, env, 0.022 + fres * 0.26 * (0.16 + 0.84 * (1.0 - depthTint)));
+        col += toLinear(vec3(1.0, 0.95, 0.78)) * spec * 54.0;
+        col += toLinear(vec3(1.0, 0.88, 0.56)) * mid * 18.4;
+        col += toLinear(vec3(0.98, 0.82, 0.50)) * broad * 2.45;
+        col += toLinear(vec3(1.0, 0.88, 0.54)) * path * (mid * 8.4 + spec * 15.2);
+        col += toLinear(vec3(1.0, 0.96, 0.82)) * sparkle * (5.2 + spec * 7.2);
+        col += toLinear(vec3(1.0, 0.90, 0.62)) * path * broad * 2.50;
+        float dither6 = fract(sin(dot(vWorld.xz * 0.07, vec2(5.17, 19.41))) * 9751.13);
+        float dither7 = fract(sin(dot(vWorld.xz * 9.1, vec2(41.3, 17.9))) * 15731.77);
+        col += ((dither - 0.5) * 0.128 + (dither2 - 0.5) * 0.096 + (dither3 - 0.5) * 0.082 + (dither4 - 0.5) * 0.066 + (dither5 - 0.5) * 0.070 + (dither6 - 0.5) * 0.054 + (dither7 - 0.5) * 0.040);
+        col = mix(col, toLinear(vec3(0.62, 0.90, 0.92)), clamp(foam, 0.0, 1.0) * 0.28);
         float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-        col = mix(col, fogColor, clamp(fogFactor * 0.8, 0.0, 1.0));
+        float horizonFade = smoothstep(520.0, 1600.0, vFogDepth);
+        col = mix(col, mix(fogColor, toLinear(vec3(0.06, 0.18, 0.28)), 0.62), clamp(fogFactor * 0.03 + horizonFade * 0.16, 0.0, 0.28));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const strips = quality === "high" ? 48 : 10;
-  if (quality !== "high") {
-    const simple = new THREE.MeshStandardMaterial({
-      color: 0x0e5d72, roughness: 0.12, metalness: 0.58, envMapIntensity: 1.35,
-    });
-    return oceanRibbon(-(ROAD_HALF + 12.1), -(ROAD_HALF + 520), -0.3, simple, strips);
+  const strips = quality === "high" ? 220 : 120;
+  const group = new THREE.Group();
+  const material = waterMat;
+  group.add(oceanRibbon(-(ROAD_HALF + 11.4), -(ROAD_HALF + 860), -0.28, material, strips));
+  const fillGeo = new THREE.PlaneGeometry(2200, 2600, quality === "high" ? 160 : 80, quality === "high" ? 180 : 90);
+  fillGeo.rotateX(-Math.PI / 2);
+  const fillShore = new Float32Array(fillGeo.attributes.position.count);
+  const fillPos = fillGeo.attributes.position;
+  const fillX = -1180;
+  for (let i = 0; i < fillPos.count; i++) {
+    const worldX = fillPos.getX(i) + fillX;
+    const dist = Math.max(0, -worldX - (ROAD_HALF + 11.4));
+    fillShore[i] = Math.max(0, 1 - dist / 78);
   }
-  return oceanRibbon(-(ROAD_HALF + 12.1), -(ROAD_HALF + 560), -0.3, waterMat, strips);
+  fillGeo.setAttribute("shore", new THREE.BufferAttribute(fillShore, 1));
+  const fill = new THREE.Mesh(fillGeo, material);
+  fill.position.set(fillX, -0.30, 420);
+  fill.receiveShadow = false;
+  group.add(fill);
+  return group;
 }
 
 function dressPalmMaterial(src) {
@@ -1009,7 +1700,7 @@ async function buildWorld() {
   envMap = pmrem.fromEquirectangular(hdr).texture;
   scene.environment = envMap;
   scene.background = hdr;
-  scene.backgroundIntensity = 0.2;
+  scene.backgroundIntensity = 0.92;
   scene.environmentIntensity = 1.02;
   pmrem.dispose();
 
@@ -1021,18 +1712,23 @@ async function buildWorld() {
     loader.loadAsync(asset("assets/models/palm_royal.glb")),
   ]);
   carTemplates = [fitCar(coupe.scene), fitCar(concept.scene)];
+  carTemplates.forEach((template) => stripBrandMarks(template));
   palmSwayMats = [];
   const coconutParts = collectPalmParts(coconut.scene);
   const royalParts = collectPalmParts(royal.scene);
 
   // Qwantani sunset sun, rotated so the low sun sits over the ocean
   // and rakes warm light across the boulevard.
-  skyYaw = 3.55;
+  skyYaw = 0.55;
   scene.backgroundRotation.y = skyYaw;
   scene.environmentRotation.y = skyYaw;
-  scene.backgroundIntensity = 0.2;
+  scene.backgroundIntensity = 0.0;
   scene.environmentIntensity = 1.02;
-  sunDir.set(0.804, 0.107, 0.585).applyAxisAngle(new THREE.Vector3(0, 1, 0), skyYaw).normalize();
+  skyDome = makeSunsetSky(hdr);
+  skyDome.userData.skyMat.uniforms.uYaw.value = skyYaw;
+  scene.add(skyDome);
+  sunDir.set(0.804, 0.118, 0.585).applyAxisAngle(new THREE.Vector3(0, 1, 0), skyYaw).normalize();
+  skyDome.userData.skyMat.uniforms.uSun.value.copy(sunDir);
   if (waterMat) {
     waterMat.uniforms.uYaw.value = skyYaw;
     waterMat.uniforms.uSun.value.copy(sunDir);
@@ -1090,13 +1786,17 @@ async function buildWorld() {
   scene.add(ribbon(-(ROAD_HALF - 0.28), -(ROAD_HALF - 0.42), 0.048, edgeMat));
 
   scene.add(makeWater());
+  if (waterMat) {
+    waterMat.uniforms.uYaw.value = skyYaw;
+    waterMat.uniforms.uSun.value.copy(sunDir);
+  }
 
   const inland = new THREE.Mesh(
     new THREE.PlaneGeometry(900, 1600),
     pbr(grassDiff, aerialNor, aerialRough, concreteAo, 7, { color: 0x7eae58 }),
   );
   inland.rotation.x = -Math.PI / 2;
-  inland.position.set(520, -0.18, 200);
+  inland.position.set(760, -0.18, 360);
   inland.receiveShadow = true;
   scene.add(inland);
 
@@ -1216,7 +1916,7 @@ async function buildWorld() {
   scene.add(instanceBoxes(walls, wallMat, quality === "high"));
   scene.add(instanceBoxes(rails, railMat, false));
 
-  sun = new THREE.DirectionalLight(0xffc48a, 2.85);
+  sun = new THREE.DirectionalLight(0xffc078, 2.55);
   sun.castShadow = true;
   const shadow = quality === "high" ? 4096 : 1024;
   sun.shadow.mapSize.set(shadow, shadow);
@@ -1231,13 +1931,13 @@ async function buildWorld() {
   sun.shadow.radius = 2.4;
   scene.add(sun);
   scene.add(sun.target);
-  scene.add(new THREE.HemisphereLight(0xffe0b8, 0x2a4038, 0.34));
-  scene.add(new THREE.AmbientLight(0xffe6c8, 0.06));
+  scene.add(new THREE.HemisphereLight(0xffd09a, 0x2a4038, 0.58));
+  scene.add(new THREE.AmbientLight(0xffd0a0, 0.13));
 
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   if (quality === "high") {
-    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.06, 0.22, 0.92);
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.010, 0.08, 1.22);
     composer.addPass(bloom);
     speedBlur = new ShaderPass({
       uniforms: {
@@ -1265,6 +1965,23 @@ async function buildWorld() {
     });
     composer.addPass(speedBlur);
   }
+  composer.addPass(new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      varying vec2 vUv;
+      void main() {
+        vec4 col = texture2D(tDiffuse, vUv);
+        float peak = max(col.r, max(col.g, col.b));
+        col.rgb *= 1.0 / (1.0 + max(0.0, peak - 0.90) * 2.2);
+        float blueKeep = smoothstep(0.08, 0.26, col.b - col.r);
+        vec3 warm = col.rgb * vec3(1.06, 1.00, 0.92) + vec3(0.008, 0.004, 0.0);
+        col.rgb = mix(warm, col.rgb, max(blueKeep, 0.72));
+        gl_FragColor = col;
+      }
+    `,
+  }));
   composer.addPass(new OutputPass());
 }
 
@@ -1274,8 +1991,9 @@ function spawnCars() {
   for (let i = 0; i < 7; i++) {
     const mesh = makeCar(CAR_COLORS[i], i);
     scene.add(mesh);
-    const lane = (i % 2 === 0 ? -1 : 1) * 2.5;
-    const back = 6 + Math.floor(i / 2) * 7.2;
+    const slot = 6 - i;
+    const lane = (slot % 2 === 0 ? -1 : 1) * 2.5;
+    const back = 8 + Math.floor(slot / 2) * 7.6;
     cars.push({
       mesh, player: i === 0, name: i === 0 ? "You" : `Rival ${i}`,
       x: 0, z: 0, heading: 0, speed: 0, slip: 0, steer: 0,
@@ -1456,21 +2174,106 @@ function followSun(x, z) {
   sun.position.set(x + sunDir.x * 160, Math.max(22, sunDir.y * 160), z + sunDir.z * 160);
 }
 
+function keepCameraInCorridor(pos) {
+  if (!samples.length) return;
+  const hit = nearestSample(pos.x, pos.z);
+  const s = hit.sample;
+  const lateral = (pos.x - s.p.x) * s.side.x + (pos.z - s.p.z) * s.side.z;
+  const maxInland = ROAD_HALF + 2.6;
+  const maxSea = -(ROAD_HALF + 3.4);
+  if (lateral > maxInland) {
+    pos.x -= s.side.x * (lateral - maxInland);
+    pos.z -= s.side.z * (lateral - maxInland);
+  } else if (lateral < maxSea) {
+    pos.x -= s.side.x * (lateral - maxSea);
+    pos.z -= s.side.z * (lateral - maxSea);
+  }
+}
+
+function keepCameraClear(pos) {
+  pos.y = Math.max(pos.y, 1.12);
+  for (let pass = 0; pass < 8; pass++) {
+    for (const other of cars) {
+      const dx = pos.x - other.x;
+      const dz = pos.z - other.z;
+      const fx = Math.sin(other.heading);
+      const fz = Math.cos(other.heading);
+      const rx = Math.cos(other.heading);
+      const rz = -Math.sin(other.heading);
+      const along = dx * fx + dz * fz;
+      const side = dx * rx + dz * rz;
+      const halfL = 3.25;
+      const halfW = 1.78;
+      const roof = 1.88;
+      if (Math.abs(along) >= halfL || Math.abs(side) >= halfW || pos.y >= roof) continue;
+      const pushL = halfL - Math.abs(along);
+      const pushW = halfW - Math.abs(side);
+      const pushY = roof - pos.y;
+      if (other.player && along > -halfL) {
+        pos.x -= fx * (along + halfL + 1.35);
+        pos.z -= fz * (along + halfL + 1.35);
+      } else if (pushY <= pushL && pushY <= pushW) {
+        pos.y = roof + 0.42;
+      } else if (pushW < pushL) {
+        const sign = side >= 0 ? 1 : -1;
+        pos.x += rx * sign * (pushW + 0.48);
+        pos.z += rz * sign * (pushW + 0.48);
+      } else {
+        pos.x -= fx * (along + halfL + 0.72);
+        pos.z -= fz * (along + halfL + 0.72);
+      }
+    }
+  }
+  const player = cars[0];
+  if (player && mode !== "title" && mode !== "closeup") {
+    const fx = Math.sin(player.heading);
+    const fz = Math.cos(player.heading);
+    const along = (pos.x - player.x) * fx + (pos.z - player.z) * fz;
+    if (along > -5.2) {
+      pos.x -= fx * (along + 6.2);
+      pos.z -= fz * (along + 6.2);
+    }
+  }
+  if (mode !== "title") keepCameraInCorridor(pos);
+  pos.y = Math.max(pos.y, 1.12);
+}
+
+function applyCameraNear() {
+  let nearest = 80;
+  for (const car of cars) {
+    const dx = camera.position.x - car.x;
+    const dz = camera.position.z - car.z;
+    nearest = Math.min(nearest, Math.hypot(dx, dz) - 2.4);
+  }
+  const nextNear = nearest < 1.8 ? Math.max(0.28, nearest * 0.42) : 0.55;
+  if (Math.abs(camera.near - nextNear) > 0.01) {
+    camera.near = nextNear;
+    camera.updateProjectionMatrix();
+  }
+}
+
 function updateCamera(dt) {
   const car = cars[0];
   if (!car) return;
   const speed = car.speed || 0;
-  const wantFov = mode === "race" ? 56 + Math.min(16, speed * 0.2) : 54;
+  const wantFov = mode === "race" ? 56 + Math.min(16, speed * 0.2) : mode === "title" ? 62 : 54;
   camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 3);
   camera.updateProjectionMatrix();
   const vignette = $("speedfx");
   if (vignette) vignette.style.opacity = String(mode === "race" ? Math.min(0.38, speed / 110) : 0);
   if (speedBlur) speedBlur.uniforms.uAmount.value = mode === "race" ? Math.min(0.018, Math.max(0, speed - 18) * 0.00028) : 0;
 
+  if (mode === "peek" && window.__peek) {
+    const p = window.__peek;
+    camera.position.set(p.x, p.y, p.z);
+    camera.lookAt(p.lx, p.ly, p.lz);
+    followSun(p.x, p.z);
+    return;
+  }
   if (mode === "title") {
     const t = performance.now() * 0.00004;
-    camera.position.set(7.4 + Math.sin(t) * 0.8, 3.35, -22.5 + Math.cos(t) * 0.6);
-    camera.lookAt(-10.5, 2.4, 46);
+    camera.position.set(-34.0 + Math.sin(t) * 0.28, 22.8, -28.0 + Math.cos(t) * 0.22);
+    camera.lookAt(980.0, 310.0, 1260.0);
     followSun(0, 20);
     return;
   }
@@ -1478,21 +2281,35 @@ function updateCamera(dt) {
   const fz = Math.cos(car.heading);
   const side = new THREE.Vector3(fz, 0, -fx);
   if (mode === "countdown") {
-    camera.position.set(car.x - fx * 6.6, 1.12, car.z - fz * 6.6);
-    camera.lookAt(car.x + fx * 15 - side.x * 1.6, 0.78, car.z + fz * 15 - side.z * 1.6);
+    camera.position.set(car.x - fx * 10.8, 2.04, car.z - fz * 10.8);
+    keepCameraClear(camera.position);
+    applyCameraNear();
+    camera.lookAt(car.x + fx * 28 + side.x * 0.4, 6.4, car.z + fz * 28 + side.z * 0.4);
+    followSun(car.x, car.z);
+    return;
+  }
+  if (mode === "results") {
+    camera.position.set(car.x - fx * 7.85 + side.x * 4.55, 1.36, car.z - fz * 7.85 + side.z * 4.55);
+    keepCameraClear(camera.position);
+    applyCameraNear();
+    camera.lookAt(car.x - fx * 0.55 + side.x * 0.12, 0.86, car.z - fz * 0.55 + side.z * 0.12);
     followSun(car.x, car.z);
     return;
   }
   if (mode === "closeup") {
-    camera.position.set(car.x - fx * 4.6 + side.x * 3.4, 1.35, car.z - fz * 4.6 + side.z * 3.4);
-    camera.lookAt(car.x + fx * 0.4, 0.7, car.z + fz * 0.4);
+    camera.position.set(car.x + fx * 3.35 - side.x * 3.55, 1.08, car.z + fz * 3.35 - side.z * 3.55);
+    keepCameraClear(camera.position);
+    applyCameraNear();
+    camera.lookAt(car.x + fx * 0.35, 0.56, car.z + fz * 0.35);
     followSun(car.x, car.z);
     return;
   }
-  const back = 5.15 + Math.min(1.2, speed * 0.012);
-  const want = new THREE.Vector3(car.x - fx * back + side.x * 0.55, 1.22, car.z - fz * back + side.z * 0.55);
+  const back = 6.55 + Math.min(1.3, speed * 0.012);
+  const want = new THREE.Vector3(car.x - fx * back + side.x * 0.28, 1.48, car.z - fz * back + side.z * 0.28);
   camera.position.lerp(want, 1 - Math.pow(0.0008, dt));
-  camera.lookAt(car.x + fx * 13 - side.x * 2.2, 0.82, car.z + fz * 13 - side.z * 2.2);
+  keepCameraClear(camera.position);
+  applyCameraNear();
+  camera.lookAt(car.x + fx * 24 + side.x * 7.4, 7.8, car.z + fz * 24 + side.z * 7.4);
   followSun(car.x, car.z);
 }
 
@@ -1745,6 +2562,7 @@ function frame(now) {
 
   if (cars[0]) tickAudio(cars[0], boosting, slip);
   updateCamera(dt);
+  if (skyDome) skyDome.position.copy(camera.position);
   paintHud();
   if (composer) composer.render();
   else renderer.render(scene, camera);
@@ -1836,6 +2654,414 @@ async function boot() {
       });
       updateCamera(1);
     },
+    peek(x, y, z, lx, ly, lz) {
+      mode = "peek";
+      camera.position.set(x, y, z);
+      camera.lookAt(lx, ly, lz);
+      window.__peek = { x, y, z, lx, ly, lz };
+    },
+    dumpFenderResidual() {
+      const car = cars[0];
+      if (!car) return null;
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const body = root.getObjectByName("body");
+      const pos = body.geometry.attributes.position;
+      const local = new THREE.Vector3();
+      const pts = [];
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        if (local.x > 0.78 && local.y > 0.46 && local.y < 0.82 && local.z > -1.92 && local.z < -1.22) {
+          pts.push({ x: local.x, y: local.y, z: local.z });
+        }
+      }
+      const shield = pts.filter((p) => p.x > 0.84 && p.y > 0.52 && p.y < 0.74 && p.z > -1.78 && p.z < -1.38);
+      const support = pts.filter((p) => !(p.y > 0.52 && p.y < 0.74 && p.z > -1.78 && p.z < -1.38));
+      const plane = fitPlane(support, "x");
+      const residuals = shield.map((p) => {
+        const target = plane ? plane(p) : p.x;
+        return { x: +p.x.toFixed(4), y: +p.y.toFixed(4), z: +p.z.toFixed(4), dx: +(p.x - target).toFixed(4) };
+      }).sort((a, b) => Math.abs(b.dx) - Math.abs(a.dx));
+      const top = pts.filter((p) => p.y > 0.72 && p.z > -1.70 && p.z < -1.34);
+      return {
+        n: pts.length,
+        shieldN: shield.length,
+        supportN: support.length,
+        plane: !!plane,
+        maxAbs: residuals[0] ? Math.abs(residuals[0].dx) : 0,
+        worst: residuals.slice(0, 16),
+        topN: top.length,
+        topX: top.length ? [Math.min(...top.map((p) => p.x)), Math.max(...top.map((p) => p.x))] : null,
+        yRange: pts.length ? [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))] : null,
+        zRange: pts.length ? [Math.min(...pts.map((p) => p.z)), Math.max(...pts.map((p) => p.z))] : null,
+      };
+    },
+    dumpShield() {
+      const car = cars[0];
+      if (!car) return null;
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const body = root.getObjectByName("body");
+      const pos = body.geometry.attributes.position;
+      const local = new THREE.Vector3();
+      const shield = [];
+      const ring = [];
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        const p = { x: local.x, y: local.y, z: local.z };
+        if (p.x > 0.88 && p.y > 0.48 && p.y < 0.66 && p.z > -1.74 && p.z < -1.46) shield.push([+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]);
+        else if (p.x > 0.90 && p.y > 0.44 && p.y < 0.72 && p.z > -1.82 && p.z < -1.38) ring.push([+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]);
+      }
+      const xs = shield.map((p) => p[0]);
+      const rxs = ring.map((p) => p[0]);
+      return {
+        shieldN: shield.length,
+        ringN: ring.length,
+        shieldX: xs.length ? [Math.min(...xs), Math.max(...xs)] : null,
+        ringX: rxs.length ? [Math.min(...rxs), Math.max(...rxs)] : null,
+        shieldSample: shield.slice(0, 12),
+        ringSample: ring.slice(0, 12),
+      };
+    },
+    dumpBodyRelief() {
+      const car = cars[0];
+      if (!car) return null;
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const body = root.getObjectByName("body");
+      if (!body) return { error: "no body" };
+      const pos = body.geometry.attributes.position;
+      const local = new THREE.Vector3();
+      const rear = [];
+      const fender = [];
+      const nose = [];
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        if (local.z > 1.72 && local.y > 0.86 && Math.abs(local.x) < 0.22) rear.push([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)]);
+        if (Math.abs(local.x) > 0.82 && local.z < -0.62 && local.z > -0.98 && local.y > 0.66 && local.y < 0.86) fender.push([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)]);
+        if (local.z < -2.02 && Math.abs(local.x) < 0.12 && local.y > 0.48 && local.y < 0.72) nose.push([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)]);
+      }
+      const stats = (arr) => {
+        if (!arr.length) return { n: 0 };
+        const ys = arr.map((p) => p[1]);
+        const zs = arr.map((p) => p[2]);
+        const xs = arr.map((p) => p[0]);
+        return { n: arr.length, xmin: Math.min(...xs), xmax: Math.max(...xs), ymin: Math.min(...ys), ymax: Math.max(...ys), zmin: Math.min(...zs), zmax: Math.max(...zs) };
+      };
+      const bins = {};
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        if (local.z < 1.78 || local.z > 2.18 || Math.abs(local.x) > 0.28 || local.y < 0.88) continue;
+        const key = `${(Math.round(local.x * 40) / 40).toFixed(2)},${(Math.round(local.z * 40) / 40).toFixed(2)}`;
+        bins[key] = Math.max(bins[key] || 0, local.y);
+      }
+      const peaks = Object.entries(bins).map(([k, y]) => ({ k, y: +y.toFixed(3) })).sort((a, b) => b.y - a.y).slice(0, 25);
+      return { rear: stats(rear), fender: stats(fender), nose: stats(nose), peaks, rearSample: rear.slice(0, 12), fenderSample: fender.slice(0, 8) };
+    },
+    dumpRearPatch() {
+      const car = cars[0];
+      if (!car) return null;
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const body = root.getObjectByName("body");
+      const pos = body.geometry.attributes.position;
+      const local = new THREE.Vector3();
+      const pts = [];
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        if (local.z > 1.95 && local.y > 0.48 && local.y < 0.92 && Math.abs(local.x) < 0.78) {
+          pts.push([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)]);
+        }
+      }
+      const zs = pts.map((p) => p[2]);
+      const quarter = [];
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        if (local.x < -0.52 && local.x > -1.05 && local.z > 1.55 && local.z < 2.35 && local.y > 0.62 && local.y < 1.08) {
+          quarter.push([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)]);
+        }
+      }
+      return {
+        n: pts.length,
+        zmin: zs.length ? Math.min(...zs) : null,
+        zmax: zs.length ? Math.max(...zs) : null,
+        pts,
+        quarterN: quarter.length,
+        quarter,
+        high: pts.slice().sort((a, b) => b[2] - a[2]).slice(0, 24),
+      };
+    },
+    dumpReliefBand(kind) {
+      const car = cars[0];
+      if (!car) return null;
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const body = root.getObjectByName("body");
+      const pos = body.geometry.attributes.position;
+      const local = new THREE.Vector3();
+      const bins = {};
+      for (let i = 0; i < pos.count; i++) {
+        local.fromBufferAttribute(pos, i).applyMatrix4(body.matrixWorld).applyMatrix4(inv);
+        let key = null;
+        let val = 0;
+        if (kind === "horse" && Math.abs(local.x) < 0.16 && local.z > 1.88 && local.z < 2.18 && local.y > 0.88) {
+          key = `${local.x.toFixed(2)},${local.z.toFixed(2)}`;
+          val = local.y;
+        } else if (kind === "nose" && Math.abs(local.x) < 0.14 && local.z < -2.00 && local.z > -2.28 && local.y > 0.46 && local.y < 0.70) {
+          key = `${local.x.toFixed(2)},${local.y.toFixed(2)}`;
+          val = -local.z;
+        } else if (kind === "rearEmblem" && Math.abs(local.x) < 0.12 && local.z > 2.12 && local.y > 0.62 && local.y < 0.82) {
+          key = `${local.x.toFixed(2)},${local.y.toFixed(2)}`;
+          val = local.z;
+        } else if (kind === "fender" && local.x > 0.78 && local.z < -0.55 && local.z > -1.15 && local.y > 0.62 && local.y < 0.86) {
+          key = `${local.z.toFixed(2)},${local.y.toFixed(2)}`;
+          val = local.x;
+        }
+        if (!key) continue;
+        bins[key] = Math.max(bins[key] || -9, val);
+      }
+      const peaks = Object.entries(bins).map(([k, v]) => ({ k, v: +v.toFixed(3) })).sort((a, b) => b.v - a.v).slice(0, 20);
+      const lows = Object.entries(bins).map(([k, v]) => ({ k, v: +v.toFixed(3) })).sort((a, b) => a.v - b.v).slice(0, 8);
+      return { kind, n: Object.keys(bins).length, peaks, lows };
+    },
+    dumpMeshIslands(meshName, index = 0) {
+      const car = cars[index];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const obj = root.getObjectByName(meshName);
+      if (!obj || !obj.geometry) return [];
+      const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry;
+      const pos = geo.attributes.position;
+      const parent = new Int32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) parent[i] = i;
+      const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+      const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+      const welded = new Map();
+      const keyOf = (i) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+      for (let i = 0; i < pos.count; i++) {
+        const key = keyOf(i);
+        if (welded.has(key)) union(i, welded.get(key));
+        else welded.set(key, i);
+      }
+      for (let i = 0; i < pos.count; i += 3) { union(i, i + 1); union(i + 1, i + 2); }
+      const groups = new Map();
+      const local = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        const id = find(i);
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(i);
+      }
+      const islands = [];
+      for (const ids of groups.values()) {
+        const min = new THREE.Vector3(9, 9, 9);
+        const max = new THREE.Vector3(-9, -9, -9);
+        for (const i of ids) {
+          local.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld).applyMatrix4(inv);
+          min.min(local); max.max(local);
+        }
+        const size = max.clone().sub(min);
+        const center = min.clone().add(max).multiplyScalar(0.5);
+        islands.push({ n: ids.length, c: center.toArray().map((v) => +v.toFixed(3)), s: size.toArray().map((v) => +v.toFixed(3)) });
+      }
+      islands.sort((a, b) => b.n - a.n);
+      return islands;
+    },
+    dumpBodyIslands(index = 0) {
+      const car = cars[index];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const local = new THREE.Vector3();
+      const out = [];
+      root.traverse((obj) => {
+        if (!obj.isMesh || !/^(body|chrome|metal|trim|plastic_gray|carbon_fibre_trim)$/i.test(obj.name || "")) return;
+        const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry;
+        const pos = geo.attributes.position;
+        const parent = new Int32Array(pos.count);
+        for (let i = 0; i < pos.count; i++) parent[i] = i;
+        const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+        const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+        const welded = new Map();
+        const keyOf = (i) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+        for (let i = 0; i < pos.count; i++) {
+          const key = keyOf(i);
+          if (welded.has(key)) union(i, welded.get(key));
+          else welded.set(key, i);
+        }
+        for (let i = 0; i < pos.count; i += 3) { union(i, i + 1); union(i + 1, i + 2); }
+        const groups = new Map();
+        for (let i = 0; i < pos.count; i++) {
+          const id = find(i);
+          if (!groups.has(id)) groups.set(id, []);
+          groups.get(id).push(i);
+        }
+        const islands = [];
+        for (const ids of groups.values()) {
+          const min = new THREE.Vector3(9, 9, 9);
+          const max = new THREE.Vector3(-9, -9, -9);
+          for (const i of ids) {
+            local.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld).applyMatrix4(inv);
+            min.min(local); max.max(local);
+          }
+          const size = max.clone().sub(min);
+          const center = min.clone().add(max).multiplyScalar(0.5);
+          islands.push({
+            n: ids.length,
+            c: center.toArray().map((v) => +v.toFixed(3)),
+            s: size.toArray().map((v) => +v.toFixed(3)),
+          });
+        }
+        islands.sort((a, b) => b.n - a.n);
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        out.push({
+          mesh: obj.name,
+          visible: obj.visible,
+          groups: obj.geometry.groups,
+          mats: mats.map((m) => ({ name: m && m.name, color: m && m.color && m.color.getHex(), vertexColors: m && m.vertexColors })),
+          islandCount: islands.length,
+          largest: islands[0],
+          small: islands.filter((isle) => isle.n < 4000).slice(0, 40),
+          all: islands,
+        });
+      });
+      return out;
+    },
+    dumpMeshes(index = 0) {
+      const car = cars[index];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      const out = [];
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        out.push({
+          name: obj.name,
+          visible: obj.visible,
+          verts: obj.geometry && obj.geometry.attributes.position ? obj.geometry.attributes.position.count : 0,
+          mats: mats.map((m) => m && m.name),
+          maps: mats.map((m) => !!(m && m.map)),
+        });
+      });
+      return out;
+    },
+    hideNamed(names) {
+      const car = cars[0];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      const hit = [];
+      root.traverse((obj) => {
+        if (obj.isMesh && names.includes(obj.name)) {
+          obj.visible = false;
+          hit.push(obj.name);
+        }
+      });
+      return hit;
+    },
+    setMeshVisible(names, visible) {
+      const car = cars[0];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      const hit = [];
+      root.traverse((obj) => {
+        if (obj.isMesh && names.includes(obj.name)) {
+          obj.visible = visible;
+          hit.push(obj.name);
+        }
+      });
+      return hit;
+    },
+    dumpMatColors(index = 0) {
+      const car = cars[index];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      const out = [];
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        out.push({
+          name: obj.name,
+          visible: obj.visible,
+          mats: mats.map((m) => ({
+            name: m && m.name,
+            color: m && m.color && m.color.getHex(),
+            map: !!(m && m.map),
+            normalMap: !!(m && m.normalMap),
+            roughnessMap: !!(m && m.roughnessMap),
+            vertexColors: !!(m && m.vertexColors),
+            hasColorAttr: !!(obj.geometry && obj.geometry.attributes.color),
+          })),
+        });
+      });
+      return out;
+    },
+    dumpBadges() {
+      const car = cars[0];
+      if (!car) return [];
+      const root = car.mesh.userData.body || car.mesh;
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      const local = new THREE.Vector3();
+      const out = [];
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry;
+        const pos = geo.attributes.position;
+        if (!pos) return;
+        const parent = new Int32Array(pos.count);
+        for (let i = 0; i < pos.count; i++) parent[i] = i;
+        const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+        const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+        const welded = new Map();
+        const keyOf = (i) => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+        for (let i = 0; i < pos.count; i++) {
+          const key = keyOf(i);
+          if (welded.has(key)) union(i, welded.get(key));
+          else welded.set(key, i);
+        }
+        for (let i = 0; i < pos.count; i += 3) { union(i, i + 1); union(i + 1, i + 2); }
+        const groups = new Map();
+        for (let i = 0; i < pos.count; i++) {
+          const id = find(i);
+          if (!groups.has(id)) groups.set(id, []);
+          groups.get(id).push(i);
+        }
+        for (const ids of groups.values()) {
+          const min = new THREE.Vector3(9, 9, 9);
+          const max = new THREE.Vector3(-9, -9, -9);
+          for (const i of ids) {
+            local.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld).applyMatrix4(inv);
+            min.min(local); max.max(local);
+          }
+          const size = max.clone().sub(min);
+          const longest = Math.max(size.x, size.y, size.z);
+          const center = min.clone().add(max).multiplyScalar(0.5);
+          const rear = center.z > 1.7 && Math.abs(center.x) < 0.45 && center.y > 0.45;
+          const fender = Math.abs(center.x) > 0.72 && center.z < -0.45 && center.z > -1.15 && center.y > 0.5;
+          const nose = Math.abs(center.z) > 1.9 && Math.abs(center.x) < 0.25;
+          if (!(rear || fender || nose) && longest > 0.22) continue;
+          if (!(rear || fender || nose) && !/chrome|metal|trim|body|yellow|blue|badge|logo/i.test(obj.name || "")) continue;
+          out.push({
+            mesh: obj.name,
+            mat: Array.isArray(obj.material) ? obj.material.map((m) => m && m.name) : obj.material && obj.material.name,
+            visible: obj.visible,
+            n: ids.length,
+            c: center.toArray().map((v) => +v.toFixed(3)),
+            s: size.toArray().map((v) => +v.toFixed(3)),
+            tag: rear ? "rear" : fender ? "fender" : nose ? "nose" : "small",
+          });
+        }
+      });
+      out.sort((a, b) => a.mesh.localeCompare(b.mesh) || a.c[2] - b.c[2]);
+      return out;
+    },
     debug() {
       const palms = [];
       scene.traverse((obj) => {
@@ -1850,7 +3076,99 @@ async function boot() {
           });
         }
       });
-      return { sunDir: sunDir.toArray(), skyYaw, palms: palms.slice(0, 12) };
+      let peakInfo = null;
+      scene.traverse((obj) => {
+        if (!obj.userData || !obj.userData.peakMat) return;
+        obj.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(obj);
+        let verts = 0;
+        obj.traverse((child) => {
+          if (child.geometry && child.geometry.attributes.position) verts += child.geometry.attributes.position.count;
+        });
+        peakInfo = { pos: obj.position.toArray(), yMin: box.min.y, yMax: box.max.y, verts, visible: obj.visible, worldMin: box.min.toArray(), worldMax: box.max.toArray() };
+      });
+      return { sunDir: sunDir.toArray(), skyYaw, palms: palms.slice(0, 12), peakInfo, cam: camera.position.toArray() };
+    },
+    orient() {
+      return cars.map((car) => {
+        car.mesh.updateMatrixWorld(true);
+        const front = markerPoint(car.mesh, ["wheel_fl", "wheel_fr", "WheelFrontL", "WheelFrontR", "lights", "BodyHeadlights"]);
+        const rear = markerPoint(car.mesh, ["wheel_rl", "wheel_rr", "WheelRearL", "WheelRearR", "lights_red", "BodyTaillights"]);
+        const fx = Math.sin(car.heading);
+        const fz = Math.cos(car.heading);
+        const nose = front && rear ? { x: front.x - rear.x, z: front.z - rear.z } : null;
+        const along = nose ? nose.x * fx + nose.z * fz : 0;
+        const camBehind = cars[0] ? ((camera.position.x - cars[0].x) * Math.sin(cars[0].heading) + (camera.position.z - cars[0].z) * Math.cos(cars[0].heading)) : 0;
+        return {
+          name: car.name,
+          heading: car.heading,
+          speed: car.speed,
+          noseAlongVelocity: along,
+          facingForward: along > 0.4,
+          cameraAlong: car.player ? camBehind : undefined,
+        };
+      });
+    },
+    rayHits(samplesPx) {
+      const raycaster = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      const root = cars[0] && (cars[0].mesh.userData.body || cars[0].mesh);
+      const inv = root ? root.matrixWorld.clone().invert() : null;
+      const local = new THREE.Vector3();
+      return (samplesPx || []).map(([x, y]) => {
+        ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObjects(scene.children, true).filter((hit) => hit.object && hit.object.visible);
+        const hit = hits[0];
+        if (!hit) return { x, y, mesh: null };
+        if (root && inv) local.copy(hit.point).applyMatrix4(inv);
+        return {
+          x, y,
+          mesh: hit.object.name || hit.object.type,
+          mat: hit.object.material && hit.object.material.name,
+          local: root ? [+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)] : null,
+        };
+      });
+    },
+    rearClose() {
+      if (!cars.length) spawnCars();
+      $("title").hidden = true;
+      $("hud").hidden = true;
+      $("results").hidden = true;
+      placeCar(cars[0], 0.08, 0);
+      cars.forEach((car, i) => {
+        if (!car.player) placeCar(car, 0.08 - 0.08 * i, car.lane + 6);
+      });
+      const car = cars[0];
+      const fx = Math.sin(car.heading);
+      const fz = Math.cos(car.heading);
+      const side = new THREE.Vector3(fz, 0, -fx);
+      const x = car.x - fx * 3.6 - side.x * 2.2;
+      const z = car.z - fz * 3.6 - side.z * 2.2;
+      mode = "peek";
+      window.__peek = { x, y: 1.08, z, lx: car.x - fx * 1.7, ly: 0.62, lz: car.z - fz * 1.7 };
+      camera.position.set(x, 1.08, z);
+      camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
+    },
+    noseClose() {
+      if (!cars.length) spawnCars();
+      $("title").hidden = true;
+      $("hud").hidden = true;
+      $("results").hidden = true;
+      placeCar(cars[0], 0.08, 0);
+      cars.forEach((car, i) => {
+        if (!car.player) placeCar(car, 0.08 - 0.08 * i, car.lane + 6);
+      });
+      const car = cars[0];
+      const fx = Math.sin(car.heading);
+      const fz = Math.cos(car.heading);
+      const side = new THREE.Vector3(fz, 0, -fx);
+      const x = car.x + fx * 3.8 - side.x * 1.6;
+      const z = car.z + fz * 3.8 - side.z * 1.6;
+      mode = "peek";
+      window.__peek = { x, y: 0.92, z, lx: car.x + fx * 1.9, ly: 0.52, lz: car.z + fz * 1.9 };
+      camera.position.set(x, 0.92, z);
+      camera.lookAt(window.__peek.lx, window.__peek.ly, window.__peek.lz);
     },
     closeup() {
       if (!cars.length) spawnCars();
@@ -1858,16 +3176,18 @@ async function boot() {
       $("title").hidden = true;
       $("hud").hidden = true;
       $("results").hidden = true;
-      placeCar(cars[0], 0.02, 0);
+      placeCar(cars[0], 0.08, 0);
+      cars.forEach((car, i) => {
+        if (!car.player) placeCar(car, 0.08 - 0.045 * i, car.lane);
+      });
       updateCamera(1);
     },
     finish() {
       if (!cars.length) spawnCars();
       placeCar(cars[0], 0.2, 0);
       cars.forEach((car, i) => {
-        if (!car.player) placeCar(car, 0.2 - 0.012 * i, car.lane);
+        if (!car.player) placeCar(car, 0.2 - 0.028 * i, car.lane);
       });
-      updateCamera(1);
       raceTime = 96.4;
       cars.forEach((car, i) => {
         car.finished = true;
@@ -1881,6 +3201,7 @@ async function boot() {
       }
       $("title").hidden = true;
       showResults();
+      updateCamera(1);
     },
   };
 }

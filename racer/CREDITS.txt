@@ -31,8 +31,20 @@ Ferrari 458 Italia
   License record: https://github.com/mrdoob/three.js/issues/23089
   File: assets/models/coupe.glb
   Changes: Draco compression, scale, heading, clearcoat paint colors,
-  glass, chrome, and brake-light materials. No endorsement by the author
-  or the vehicle manufacturer is implied.
+  glass, chrome, and brake-light materials. Ferrari shields, prancing-horse
+  badges, windshield horse, hood and rear horse relief, rear and side
+  script, nose and rear emblems, yellow brand trim, and wheel-center marks
+  are hidden, removed, or settled into the surrounding panel so no
+  trademark is shown. Yellow shield and badge meshes are stripped of
+  geometry, remaining yellow brand materials and yellow wheel-center caps
+  are recolored plain metal, leftover hood plates, grille emblems, fender
+  shields, and side badges are removed, the windshield horse on the
+  interior is stripped, and remaining rear horse and script relief is
+  settled onto the nearby paint so no real brand name, badge, or logo is
+  shown on the player car or the rivals. The same pass also clears any
+  remaining real-brand script, shield, or emblem geometry on the rival
+  cars.
+  No endorsement by the author or the vehicle manufacturer is implied.
 
 Car Concept
   Creative Commons Attribution 4.0 International
@@ -45,6 +57,10 @@ Car Concept
   Khronos logos in the source asset are Khronos trademarks.
   File: assets/models/concept.glb
   Changes: meshopt compression, scale, heading, and paint colors.
+  Khronos license-plate art, steering emblem, logo emissive maps,
+  fender marks, and tire-sidewall brand art are hidden, cleared, or
+  replaced with plain rubber so no trademark is shown. No real brand
+  name, badge, or logo is shown on any car in the game.
 
 Poly Haven, CC0 1.0
   https://polyhaven.com
